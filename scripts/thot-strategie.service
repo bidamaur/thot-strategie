@@ -1,0 +1,19 @@
+[Unit]
+Description=Thot Stratégie - Next.js production server
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/thot/app
+EnvironmentFile=/srv/thot/app/.env
+ExecStart=/usr/bin/npx tsx server.ts
+Restart=always
+RestartSec=5
+User=thot
+Group=thot
+# Limites pour une app en production
+NO_NEW_PRIVILEGES=true
+
+[Install]
+WantedBy=multi-user.target

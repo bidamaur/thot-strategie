@@ -2,10 +2,6 @@ import {
   inviteTournamentPlayers,
   TournamentEconomyError,
 } from "@/lib/economy/tournaments";
-import {
-  isMockEconomyEnabled,
-  mockEconomyDisabledResponse,
-} from "@/lib/economy/mock-mode";
 import { getRequestUser } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
 
@@ -14,7 +10,6 @@ interface RouteContext {
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
-  if (!isMockEconomyEnabled()) return mockEconomyDisabledResponse();
   const { tournamentId } = await params;
   const currentUser = await getRequestUser(request);
   if (!currentUser) {

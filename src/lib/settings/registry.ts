@@ -492,6 +492,7 @@ export const SETTING_DEFINITIONS = [
   { key: "tournaments.groupQualifiers", category: "tournaments", type: "number", default: 2, min: 1, max: 4, integer: true, label: "Qualifiés par groupe" },
   { key: "tournaments.arenaDefaultMinutes", category: "tournaments", type: "number", default: 60, min: 10, max: 1440, integer: true, label: "Durée par défaut d'une Arena", unit: "min" },
   { key: "tournaments.arenaMaxMinutes", category: "tournaments", type: "number", default: 240, min: 10, max: 1440, integer: true, label: "Durée maximale d'une Arena", unit: "min" },
+  { key: "tournaments.matchDeadlineHours", category: "tournaments", type: "number", default: 24, min: 0, max: 720, integer: true, unit: "h", label: "Délai pour jouer un match de tournoi (0 = sans limite)", description: "Passé ce délai, un match jamais joué est arbitré (la meilleure tête de série passe) pour que le tournoi ne reste jamais bloqué. Hors Survival et Arena, qui ont leur propre échéance." },
   { key: "tournaments.noShowForfeitMinutes", category: "tournaments", type: "number", default: 5, min: 0, max: 120, integer: true, label: "Forfait si l'adversaire ne rejoint pas la partie (0 = désactivé)", unit: "min" },
   { key: "tournaments.freezeRulesOnStart", category: "tournaments", type: "boolean", default: true, label: "Figer les règles au démarrage", description: "Les paramètres sont copiés dans le tournoi à son lancement et ne changent plus." },
 

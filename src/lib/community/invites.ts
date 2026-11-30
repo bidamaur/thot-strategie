@@ -1,5 +1,4 @@
 import { Prisma, TournamentInvitationStatus } from "@/generated/prisma-client";
-import { isMockEconomyEnabled } from "@/lib/economy/mock-mode";
 import { respondToTournamentInvitation, TournamentEconomyError } from "@/lib/economy/tournaments";
 import { prisma } from "@/lib/prisma";
 import { getSetting, getSettings } from "@/lib/settings/service";
@@ -117,7 +116,8 @@ export async function respondTournamentInvite(userId: string, invitationId: stri
   });
   if (!invitation || invitation.userId !== userId) throw new CommunityError("Invitation introuvable.", 404);
   if (accept && invitation.tournament.isPaid) {
-    if (!isMockEconomyEnabled() || !(await getSetting("money.tournamentsEnabled"))) {
+    const money = await getSettings(["money.enabled", "money.tournamentsEnabled"] as const);
+    if (!money["money.enabled"] || !money["money.tournamentsEnabled"]) {
       throw new CommunityError("Les tournois payants sont momentanément fermés.", 403);
     }
   }

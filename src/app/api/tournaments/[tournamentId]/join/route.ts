@@ -1,14 +1,9 @@
 import {
-  isMockEconomyEnabled,
-  mockEconomyDisabledResponse,
-} from "@/lib/economy/mock-mode";
-import {
   registerTournamentPlayer,
   TournamentEconomyError,
 } from "@/lib/economy/tournaments";
 import { getRequestUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { getSetting } from "@/lib/settings/service";
 import { NextResponse } from "next/server";
 
 interface RouteContext {
@@ -24,16 +19,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   if (!target) {
     return NextResponse.json({ error: "Tournoi introuvable." }, { status: 404 });
   }
-  // Seuls les tournois payants dépendent du paiement (simulé en développement).
-  if (target.isPaid) {
-    if (!isMockEconomyEnabled()) return mockEconomyDisabledResponse();
-    if (!(await getSetting("money.tournamentsEnabled"))) {
-      return NextResponse.json(
-        { error: "Les tournois payants sont momentanément fermés." },
-        { status: 403 },
-      );
-    }
-  }
+  // Tournois payants : contrôlés par les réglages d'administration dans le service.
   const currentUser = await getRequestUser(request);
   if (!currentUser) {
     return NextResponse.json({ error: "Connectez-vous pour vous inscrire." }, { status: 401 });
@@ -47,7 +33,9 @@ export async function POST(request: Request, { params }: RouteContext) {
       const status =
         error.code === "NOT_FOUND"
           ? 404
-          : error.code === "INSUFFICIENT_FUNDS"
+          : error.code === "PAID_CLOSED"
+            ? 403
+            : error.code === "INSUFFICIENT_FUNDS"
             ? 402
             : error.code === "ALREADY_JOINED" ||
                 error.code === "NOT_OPEN" ||

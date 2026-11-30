@@ -2,10 +2,6 @@ import {
   respondToTournamentInvitation,
   TournamentEconomyError,
 } from "@/lib/economy/tournaments";
-import {
-  isMockEconomyEnabled,
-  mockEconomyDisabledResponse,
-} from "@/lib/economy/mock-mode";
 import { getRequestUser } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
 
@@ -14,7 +10,6 @@ interface RouteContext {
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
-  if (!isMockEconomyEnabled()) return mockEconomyDisabledResponse();
   const { tournamentId, invitationId } = await params;
   const currentUser = await getRequestUser(request);
   if (!currentUser) {
@@ -57,7 +52,9 @@ export async function POST(request: Request, { params }: RouteContext) {
       const status =
         error.code === "NOT_FOUND"
           ? 404
-          : error.code === "INSUFFICIENT_FUNDS"
+          : error.code === "PAID_CLOSED"
+            ? 403
+            : error.code === "INSUFFICIENT_FUNDS"
             ? 402
             : error.code === "NOT_OPEN" ||
                 error.code === "ALREADY_JOINED" ||

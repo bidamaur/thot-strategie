@@ -13,6 +13,7 @@ import {
   TournamentStatus,
   TournamentWalletTransactionType,
 } from "@/generated/prisma-client";
+import { notifyTournamentInvites, syncTournamentNotices } from "@/lib/tournament/notices";
 import { assertPlayersFree } from "@/lib/game-exit/busy";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings/service";
@@ -78,6 +79,7 @@ export class TournamentEconomyError extends Error {
     readonly code:
       | "INVALID_INPUT"
       | "NOT_FOUND"
+      | "PAID_CLOSED"
       | "PREMIUM_REQUIRED"
       | "NOT_OPEN"
       | "FULL"
@@ -193,8 +195,21 @@ async function retrySerializable<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function createTournament(input: CreateTournamentInput) {
+/**
+ * Tournois payants (points argent) : ouverts seulement si l'administration a
+ * activé le mode rémunéré ET les tournois payants. Contrôle placé dans le
+ * service pour couvrir tous les chemins (création, inscription, invitation).
+ */
+export async function assertPaidTournamentsOpen(): Promise<void> {
+  const s = await getSettings(["money.enabled", "money.tournamentsEnabled"] as const);
+  if (!s["money.enabled"] || !s["money.tournamentsEnabled"]) {
+    throw new TournamentEconomyError("Les tournois payants sont momentanément fermés.", "PAID_CLOSED");
+  }
+}
+
+async function createTournamentCore(input: CreateTournamentInput) {
   await assertCapacity(input.maxPlayers, input.type);
+  if (input.isPaid) await assertPaidTournamentsOpen();
   if (input.invitedUserIds?.length) {
     if (
       input.isPaid ||
@@ -573,7 +588,7 @@ export class SurvivalStopError extends Error {
  * Vote d'arrêt anticipé d'un Survival. Le tournoi s'arrête dès que TOUS les
  * joueurs encore actifs ont voté pour ; chacun garde alors son capital.
  */
-export async function voteSurvivalStop(
+async function voteSurvivalStopCore(
   tournamentId: string,
   userId: string,
   agree: boolean,
@@ -631,7 +646,7 @@ export async function voteSurvivalStop(
  * Clôture les tournois à durée (Survival, Arena) arrivés à échéance, dès
  * qu'aucune partie n'est en cours (appelé périodiquement).
  */
-export async function closeExpiredTimedTournaments(): Promise<number> {
+async function closeExpiredTimedTournamentsCore(): Promise<number> {
   const expired = await prisma.tournament.findMany({
     where: {
       type: { in: [TournamentType.SURVIVAL_BANK, TournamentType.ARENA] },
@@ -1212,7 +1227,7 @@ async function startTournamentInTransaction(
 }
 
 /** Démarrage anticipé décidé par l'organisateur (formats qui n'exigent pas un tableau complet). */
-export async function startTournamentNow(tournamentId: string, actorId: string): Promise<void> {
+async function startTournamentNowCore(tournamentId: string, actorId: string): Promise<void> {
   await withSerializableRetry(() =>
     prisma.$transaction(
       async (tx) => {
@@ -1244,7 +1259,7 @@ export async function startTournamentNow(tournamentId: string, actorId: string):
   );
 }
 
-export async function registerTournamentPlayer(
+async function registerTournamentPlayerCore(
   tournamentId: string,
   userId: string,
 ) {
@@ -1254,6 +1269,8 @@ export async function registerTournamentPlayer(
       "INVALID_INPUT",
     );
   }
+  const target = await prisma.tournament.findUnique({ where: { id: tournamentId }, select: { isPaid: true } });
+  if (target?.isPaid) await assertPaidTournamentsOpen();
 
   return retrySerializable(() =>
     prisma.$transaction(
@@ -1459,7 +1476,7 @@ async function registerTournamentPlayerInTransaction(
   };
 }
 
-export async function inviteTournamentPlayers(
+async function inviteTournamentPlayersCore(
   tournamentId: string,
   creatorId: string,
   userIds: string[],
@@ -1521,7 +1538,7 @@ export async function inviteTournamentPlayers(
   return result.count;
 }
 
-export async function respondToTournamentInvitation(
+async function respondToTournamentInvitationCore(
   tournamentId: string,
   invitationId: string,
   userId: string,
@@ -1532,6 +1549,11 @@ export async function respondToTournamentInvitation(
       "Identifiants d’invitation incomplets.",
       "INVALID_INPUT",
     );
+  }
+
+  if (accept) {
+    const target = await prisma.tournament.findUnique({ where: { id: tournamentId }, select: { isPaid: true } });
+    if (target?.isPaid) await assertPaidTournamentsOpen();
   }
 
   return retrySerializable(() =>
@@ -1820,7 +1842,7 @@ async function closeTournament(
  * acceptée uniquement dans les formats à points. Appelé par le serveur de
  * jeu (partie en ligne terminée) ou par un arbitre.
  */
-export async function recordValidatedTournamentResult(
+async function recordValidatedTournamentResultCore(
   tournamentMatchId: string,
   winnerId: string | null,
 ): Promise<void> {
@@ -2360,7 +2382,7 @@ export async function startTournamentGame(tournamentMatchId: string, userId: str
  * Idempotent : peut être rappelé (réconciliation) sans double comptage.
  * Une nulle en élimination directe remet le match en attente pour être rejoué.
  */
-export async function reportTournamentGame(matchId: string): Promise<void> {
+async function reportTournamentGameCore(matchId: string): Promise<void> {
   const game = await prisma.match.findUnique({
     where: { id: matchId },
     select: {
@@ -2412,4 +2434,66 @@ export async function reconcileTournamentGames(tournamentId: string): Promise<vo
       console.error("Réconciliation du match de tournoi impossible :", error),
     );
   }
+}
+
+export async function registerTournamentPlayer(tournamentId: string, userId: string) {
+  const result = await registerTournamentPlayerCore(tournamentId, userId);
+  void syncTournamentNotices(tournamentId);
+  return result;
+}
+
+export async function respondToTournamentInvitation(tournamentId: string, invitationId: string, userId: string, accept: boolean) {
+  const result = await respondToTournamentInvitationCore(tournamentId, invitationId, userId, accept);
+  void syncTournamentNotices(tournamentId);
+  return result;
+}
+
+export async function startTournamentNow(tournamentId: string, actorId: string): Promise<void> {
+  const result = await startTournamentNowCore(tournamentId, actorId);
+  void syncTournamentNotices(tournamentId);
+  return result;
+}
+
+export async function voteSurvivalStop(tournamentId: string, userId: string, agree: boolean) {
+  const result = await voteSurvivalStopCore(tournamentId, userId, agree);
+  void syncTournamentNotices(tournamentId);
+  return result;
+}
+
+export async function recordValidatedTournamentResult(tournamentMatchId: string, winnerId: string | null): Promise<void> {
+  const result = await recordValidatedTournamentResultCore(tournamentMatchId, winnerId);
+  const tm = await prisma.tournamentMatch.findUnique({ where: { id: tournamentMatchId }, select: { tournamentId: true } });
+  if (tm) void syncTournamentNotices(tm.tournamentId);
+  return result;
+}
+
+export async function reportTournamentGame(matchId: string): Promise<void> {
+  const result = await reportTournamentGameCore(matchId);
+  const tm = await prisma.match.findUnique({ where: { id: matchId }, select: { tournamentMatch: { select: { tournamentId: true } } } });
+  if (tm?.tournamentMatch) void syncTournamentNotices(tm.tournamentMatch.tournamentId);
+  return result;
+}
+
+export async function closeExpiredTimedTournaments(): Promise<number> {
+  const closed = await closeExpiredTimedTournamentsCore();
+  if (closed > 0) {
+    const recent = await prisma.tournament.findMany({
+      where: { status: TournamentStatus.COMPLETED, finishedAt: { gte: new Date(Date.now() - 10 * 60_000) } },
+      select: { id: true },
+    });
+    for (const t of recent) void syncTournamentNotices(t.id);
+  }
+  return closed;
+}
+
+export async function createTournament(input: CreateTournamentInput) {
+  const tournament = await createTournamentCore(input);
+  if (input.invitedUserIds?.length) void notifyTournamentInvites(tournament.id, input.creatorId, input.invitedUserIds);
+  return tournament;
+}
+
+export async function inviteTournamentPlayers(tournamentId: string, creatorId: string, userIds: string[]): Promise<number> {
+  const invited = await inviteTournamentPlayersCore(tournamentId, creatorId, userIds);
+  void notifyTournamentInvites(tournamentId, creatorId, userIds);
+  return invited;
 }

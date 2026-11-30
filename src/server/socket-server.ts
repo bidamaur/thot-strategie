@@ -19,6 +19,7 @@ import { closeExpiredTimedTournaments, reportTournamentGame } from "../lib/econo
 import { expireChallenges, staleChallengeMatchIds } from "../lib/community/challenges";
 import { staleInterclubMatchIds } from "../lib/community/interclub";
 import { assertCanStartGame, QuotaReachedError, serializeQuota } from "../lib/quota";
+import { resolveStaleTournamentMatches } from "../lib/tournament/stale-matches";
 import { withSerializableRetry } from "../lib/db/retry";
 import {
   chessSideCanMate,
@@ -1631,6 +1632,14 @@ export function attachSocketServer(httpServer: HttpServer): Server {
     }, minutes * 60_000);
     match.noShowTimer.unref?.();
   };
+
+  // Matchs de tournoi jamais joués dans le délai : arbitrage (le tournoi n'est jamais bloqué).
+  const staleTournamentTimer = setInterval(() => {
+    void resolveStaleTournamentMatches((id) => matches.has(id)).catch((error: unknown) =>
+      console.error("Arbitrage des matchs de tournoi en retard impossible :", error),
+    );
+  }, 10 * 60_000);
+  staleTournamentTimer.unref?.();
 
   // Arrêt automatique des Survival arrivés au terme de leur durée.
   const survivalTimer = setInterval(() => {

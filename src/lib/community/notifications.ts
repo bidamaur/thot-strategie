@@ -19,6 +19,7 @@ export const NOTIFICATION_TYPES = {
   CHALLENGE_ACCEPTED: "Défi accepté",
   CHALLENGE_DECLINED: "Défi refusé ou expiré",
   TOURNAMENT_INVITE: "Invitation à un tournoi",
+  TOURNAMENT_UPDATE: "Déroulement de mes tournois (lancement, partie prête, résultat)",
   CLUB_INVITE: "Invitation à un club",
   CLUB_MATCH: "Rencontres interclubs de mes clubs",
   ROOM_PINNED: "Publication importante d’un salon suivi",

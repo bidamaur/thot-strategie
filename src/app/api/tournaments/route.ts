@@ -7,10 +7,6 @@ import {
   createTournament,
   TournamentEconomyError,
 } from "@/lib/economy/tournaments";
-import {
-  isMockEconomyEnabled,
-  mockEconomyDisabledResponse,
-} from "@/lib/economy/mock-mode";
 import { getRequestUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { TournamentEligibilityEngine } from "@/lib/tournament/eligibility";
@@ -231,9 +227,8 @@ export async function POST(request: Request) {
   const resolvedClubId = typeof clubId === "string" && clubId ? clubId : null;
   const resolvedDescription =
     typeof description === "string" && description.trim() ? description.trim().slice(0, 1000) : null;
-  // Les tournois payants passent par un paiement simulé tant qu'aucun
-  // prestataire de paiement réel n'est branché.
-  if (isPaid === true && !isMockEconomyEnabled()) return mockEconomyDisabledResponse();
+  // Tournois payants : ouverts uniquement si l'administration a activé le mode
+  // rémunéré et les tournois payants (contrôle dans createTournament).
 
   const resolvedName =
     typeof name === "string" && name.trim()
@@ -409,7 +404,7 @@ export async function POST(request: Request) {
       const status =
         error.code === "NOT_FOUND"
           ? 404
-          : error.code === "PREMIUM_REQUIRED"
+          : error.code === "PREMIUM_REQUIRED" || error.code === "PAID_CLOSED"
             ? 403
             : error.code === "INSUFFICIENT_FUNDS"
               ? 402

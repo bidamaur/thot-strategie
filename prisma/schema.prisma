@@ -1307,3 +1307,16 @@ model AiDailyTrial {
   @@unique([userId, day])
   @@index([day])
 }
+
+/// Notifications de déroulement d'un tournoi déjà envoyées (anti-doublon) :
+/// START (lancement), MATCH:<id> (partie prête), END (classement final).
+model TournamentNotice {
+  id           String   @id @default(cuid())
+  tournamentId String
+  userId       String
+  kind         String   @db.VarChar(60)
+  createdAt    DateTime @default(now())
+
+  @@unique([tournamentId, userId, kind])
+  @@index([tournamentId])
+}
