@@ -15,6 +15,7 @@ async function createUser(opts: {
   isPremium?: boolean;
   isAdmin?: boolean;
   premiumLevel?: number;
+  walletReal?: number;
 } = {}) {
   const u = await prisma.user.create({
     data: {
@@ -24,6 +25,7 @@ async function createUser(opts: {
       isPremium: opts.isPremium ?? false,
       isAdmin: opts.isAdmin ?? false,
       premiumLevel: opts.premiumLevel ?? 0,
+      walletReal: opts.walletReal ?? 0,
     },
   });
   createdUsers.push(u.id);
@@ -46,7 +48,7 @@ async function createTournament(opts: {
   minElo?: number;
   maxElo?: number;
   status?: any;
-} = {}) {
+} = ({ creatorId: "" } as any)) {
   const t = await prisma.tournament.create({
     data: {
       creatorId: opts.creatorId,
@@ -124,7 +126,7 @@ async function main() {
     );
     const config = await TournamentConfigService.getConfig("test_config_key");
     assert(config !== null, "Configuration créée");
-    assert(config?.value.value === 42, "Valeur correcte");
+    assert((config?.value as { value: number })?.value === 42, "Valeur correcte");
   });
 
   await test("T2: Refuser la modification de config par non-admin", async () => {
@@ -161,6 +163,7 @@ async function main() {
         userId: user.id,
         type: "SURVIVAL_BANK",
         scope: "CITY",
+        gameType: "CHECKERS",
         isPaid: false,
         maxPlayers: 4,
       });
@@ -176,6 +179,7 @@ async function main() {
       userId: user.id,
       type: "SURVIVAL_BANK",
       scope: "CITY",
+      gameType: "CHECKERS",
       isPaid: false,
       maxPlayers: 4,
     });
@@ -189,6 +193,7 @@ async function main() {
         userId: user.id,
         type: "ELIMINATION",
         scope: "CONTINENT",
+        gameType: "CHECKERS",
         isPaid: false,
         maxPlayers: 4,
       });
@@ -421,7 +426,7 @@ async function main() {
   });
 
   await test("T23: Tournoi payant = frais FCFA", async () => {
-    const user = await createUser({ username: "t23_user", pointsFree: 5000, walletReal: 1000 as any });
+    const user = await createUser({ username: "t23_user", pointsFree: 5000, walletReal: 1000 });
     const t = await createTournament({ creatorId: user.id, isPaid: true, entryFee: 500 });
     assert(t.isPaid === true, "Tournoi payant");
     assert(Number(t.entryFee) === 500, "Droit d'entrée en FCFA");
