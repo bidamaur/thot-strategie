@@ -193,7 +193,15 @@ export function attachSocketServer(httpServer: HttpServer): Server {
   >(httpServer, {
     cors: {
       origin: (origin, callback) => {
-        callback(null, !origin || allowedOrigins.has(origin));
+        if (origin === null) {
+          callback(new Error("Origin null non autorisé"), false);
+          return;
+        }
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        callback(null, allowedOrigins.has(origin));
       },
       credentials: true,
     },
@@ -1605,7 +1613,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       .finally(() => {
         sweeping = false;
       });
-  }, 2_000);
+  }, 10_000);
   sweepTimer.unref?.();
 
   /**

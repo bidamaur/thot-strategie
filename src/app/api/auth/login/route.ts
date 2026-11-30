@@ -1,5 +1,6 @@
 import {
   createUserSession,
+  getSecureCookieOptions,
   SESSION_COOKIE_NAME,
   SESSION_DURATION_MS,
   toPublicProfile,
@@ -60,17 +61,8 @@ export async function POST(request: Request) {
     }
 
     const token = await createUserSession(user.id);
-    const secure =
-      new URL(request.url).protocol === "https:" ||
-      request.headers.get("x-forwarded-proto") === "https";
     const response = NextResponse.json({ user: toPublicProfile(user) });
-    response.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-      maxAge: SESSION_DURATION_MS / 1000,
-    });
+    response.cookies.set(SESSION_COOKIE_NAME, token, getSecureCookieOptions(request));
     return response;
   } catch (error) {
     console.error("Erreur lors de la connexion :", error);

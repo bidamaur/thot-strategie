@@ -345,55 +345,104 @@ function settleInTransaction(
         whiteEloAfter = whiteBefore + deltaWhite;
         blackEloAfter = blackBefore + deltaBlack;
 
-        for (const [userId, pool, before, after, change, won, lost, oppId, oppBefore] of [
-          [whiteId, whitePool, whiteBefore, whiteEloAfter, deltaWhite, whiteWon, blackWon, blackId, blackBefore],
-          [blackId, blackPool, blackBefore, blackEloAfter, deltaBlack, blackWon, whiteWon, whiteId, whiteBefore],
-        ] as const) {
-          if (pool) {
-            await tx.playerRating.update({
-              where: { id: pool.id },
+        await Promise.all([
+          (async () => {
+            if (whitePool) {
+              await tx.playerRating.update({
+                where: { id: whitePool.id },
+                data: {
+                  eloRating: whiteEloAfter,
+                  gamesPlayed: { increment: 1 },
+                  wins: { increment: whiteWon ? 1 : 0 },
+                  losses: { increment: blackWon ? 1 : 0 },
+                  draws: { increment: isDraw ? 1 : 0 },
+                  lastRatingUpdate: new Date(),
+                },
+              });
+            } else {
+              await tx.playerRating.create({
+                data: {
+                  userId: whiteId,
+                  variant,
+                  timeControl: cadence,
+                  eloRating: whiteEloAfter,
+                  gamesPlayed: 1,
+                  wins: whiteWon ? 1 : 0,
+                  losses: blackWon ? 1 : 0,
+                  draws: isDraw ? 1 : 0,
+                },
+              });
+            }
+            await tx.ratingHistory.create({
               data: {
-                eloRating: after,
-                gamesPlayed: { increment: 1 },
-                wins: { increment: won ? 1 : 0 },
-                losses: { increment: lost ? 1 : 0 },
-                draws: { increment: isDraw ? 1 : 0 },
-                lastRatingUpdate: new Date(),
-              },
-            });
-          } else {
-            await tx.playerRating.create({
-              data: {
-                userId,
+                userId: whiteId,
                 variant,
                 timeControl: cadence,
-                eloRating: after,
-                gamesPlayed: 1,
-                wins: won ? 1 : 0,
-                losses: lost ? 1 : 0,
-                draws: isDraw ? 1 : 0,
+                oldRating: whiteBefore,
+                newRating: whiteEloAfter,
+                change: deltaWhite,
+                reason: whiteWon ? "GAME_WIN" : isDraw ? "GAME_DRAW" : "GAME_LOSS",
+                matchId: input.matchId,
+                opponentId: blackId,
+                opponentRatingBefore: blackBefore,
               },
             });
-          }
-          await tx.ratingHistory.create({
-            data: {
-              userId,
-              variant,
-              timeControl: cadence,
-              oldRating: before,
-              newRating: after,
-              change,
-              reason: won ? "GAME_WIN" : isDraw ? "GAME_DRAW" : "GAME_LOSS",
-              matchId: input.matchId,
-              opponentId: oppId,
-              opponentRatingBefore: oppBefore,
-            },
-          });
-          // Classement global historique conservé pour compatibilité (tournois, profil).
-          if (change !== 0) {
-            await tx.user.update({ where: { id: userId }, data: { elo: { increment: change } } });
-          }
-        }
+            if (deltaWhite !== 0) {
+              await tx.user.update({
+                where: { id: whiteId },
+                data: { elo: { increment: deltaWhite } },
+              });
+            }
+          })(),
+          (async () => {
+            if (blackPool) {
+              await tx.playerRating.update({
+                where: { id: blackPool.id },
+                data: {
+                  eloRating: blackEloAfter,
+                  gamesPlayed: { increment: 1 },
+                  wins: { increment: blackWon ? 1 : 0 },
+                  losses: { increment: whiteWon ? 1 : 0 },
+                  draws: { increment: isDraw ? 1 : 0 },
+                  lastRatingUpdate: new Date(),
+                },
+              });
+            } else {
+              await tx.playerRating.create({
+                data: {
+                  userId: blackId,
+                  variant,
+                  timeControl: cadence,
+                  eloRating: blackEloAfter,
+                  gamesPlayed: 1,
+                  wins: blackWon ? 1 : 0,
+                  losses: whiteWon ? 1 : 0,
+                  draws: isDraw ? 1 : 0,
+                },
+              });
+            }
+            await tx.ratingHistory.create({
+              data: {
+                userId: blackId,
+                variant,
+                timeControl: cadence,
+                oldRating: blackBefore,
+                newRating: blackEloAfter,
+                change: deltaBlack,
+                reason: blackWon ? "GAME_WIN" : isDraw ? "GAME_DRAW" : "GAME_LOSS",
+                matchId: input.matchId,
+                opponentId: whiteId,
+                opponentRatingBefore: whiteBefore,
+              },
+            });
+            if (deltaBlack !== 0) {
+              await tx.user.update({
+                where: { id: blackId },
+                data: { elo: { increment: deltaBlack } },
+              });
+            }
+          })(),
+        ]);
       }
 
       // ── 5. Clôture de la partie (verrou optimiste) ────────────────────
@@ -422,16 +471,24 @@ function settleInTransaction(
       }
 
       // Application des variations de points classiques.
-      for (const [userId, change] of [
-        [whiteId, whitePointsChange],
-        [blackId, blackPointsChange],
-      ] as const) {
-        if (change > 0) {
-          await tx.user.update({ where: { id: userId }, data: { pointsFree: { increment: change } } });
-        } else if (change < 0) {
-          await tx.user.update({ where: { id: userId }, data: { pointsFree: { decrement: -change } } });
-        }
-      }
+      await Promise.all(
+        [whiteId, blackId].map((userId, index) => {
+          const change = index === 0 ? whitePointsChange : blackPointsChange;
+          if (change > 0) {
+            return tx.user.update({
+              where: { id: userId },
+              data: { pointsFree: { increment: change } },
+            });
+          }
+          if (change < 0) {
+            return tx.user.update({
+              where: { id: userId },
+              data: { pointsFree: { decrement: -change } },
+            });
+          }
+          return Promise.resolve();
+        }),
+      );
 
       await tx.matchResult.create({
         data: {

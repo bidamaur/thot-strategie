@@ -1,10 +1,32 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { prisma } from "@/lib/prisma";
 
 const scryptAsync = promisify(scrypt);
+
 export const SESSION_COOKIE_NAME = "thot_session";
 export const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+
+const SESSION_SIGNING_KEY =
+  process.env.SESSION_SIGNING_KEY ??
+  (() => {
+    if (process.env.NODE_ENV === "production") {
+      console.warn(
+        "WARNING: SESSION_SIGNING_KEY not set in production. Using default insecure key.",
+      );
+      return "default-session-key-change-in-production";
+    }
+    return "dev-session-key-change-in-production";
+  })();
+
+export function hashSessionToken(token: string): string {
+  return createHmac("sha256", SESSION_SIGNING_KEY).update(token).digest("hex");
+}
+
+export function verifySessionToken(token: string, storedHash: string): boolean {
+  const expected = hashSessionToken(token);
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(storedHash));
+}
 
 const profileSelect = {
   id: true,
@@ -54,10 +76,6 @@ export async function verifyPassword(
     expected.length,
   )) as Buffer;
   return timingSafeEqual(actual, expected);
-}
-
-export function hashSessionToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
 }
 
 export async function createUserSession(userId: string): Promise<string> {
@@ -117,6 +135,29 @@ export async function getSessionUserByToken(token: string | null) {
 
 export async function getRequestUser(request: Request) {
   return getSessionUserByToken(readSessionCookie(request.headers.get("cookie")));
+}
+
+export function getSecureCookieOptions(request: Request): {
+  httpOnly: boolean;
+  sameSite: "strict";
+  secure: boolean;
+  path: string;
+  maxAge: number;
+} {
+  const isHttps =
+    new URL(request.url).protocol === "https:" ||
+    request.headers.get("x-forwarded-proto") === "https";
+  return {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isHttps,
+    path: "/",
+    maxAge: SESSION_DURATION_MS / 1000,
+  };
+}
+
+export async function invalidateUserSessions(userId: string): Promise<void> {
+  await prisma.userSession.deleteMany({ where: { userId } }).catch(() => undefined);
 }
 
 export function toPublicProfile(user: {
