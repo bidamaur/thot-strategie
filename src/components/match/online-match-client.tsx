@@ -213,11 +213,9 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   // Profil de l'adversaire (consultation seule, sans effet sur la partie).
   const [profileOpen, setProfileOpen] = useState(false);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
-  // Coup joué par glisser : la pièce est déjà à sa place, pas d'animation.
-  const [dragMovePly, setDragMovePly] = useState<number | null>(null);
-  // Ply d'un coup initié par glisser du joueur local : confirmé par le serveur,
-  // il ne doit pas être rejoué par le calque d'animation.
-  const [suppressMotionPly, setSuppressMotionPly] = useState<{ matchId: string; ply: number } | null>(null);
+  // Coup joué par glisser du joueur local : la pièce est déjà à sa place,
+  // jamais re-animée par le calque de mouvement (évite le double dessin en ligne).
+  const localMoveRef = useRef<{ matchId: string; ply: number } | null>(null);
   const [betProposal, setBetProposal] = useState<{ amount: number; by: string } | null>(null);
   // Modales propositions sur mobile (sauf chat, déjà en modal).
   const [drawModalOpen, setDrawModalOpen] = useState(false);
@@ -354,7 +352,6 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       setError("");
     });
     socket.on("move_accepted", (state) => {
-      const pendingPly = dragMovePly;
       setMatch((current) => {
         if (!current || current.matchId !== state.matchId) return current;
         if (state.moves.length > current.moves.length) playPieceMoveSound();
@@ -364,8 +361,6 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       });
       setPendingMove(false);
       setSelectedSquare(null);
-      setDragMovePly(null);
-      if (pendingPly !== null) setSuppressMotionPly({ matchId: state.matchId, ply: pendingPly });
       setError("");
     });
     socket.on("time_proposed", ({ minutes, by }) => {
@@ -592,17 +587,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const motionCandidate = useMemo((): PlannedMotion | null => {
     if (!match || !baseline || baseline.matchId !== match.matchId) return null;
     const ply = match.moves.length;
-    // Ne jamais animer un coup déjà présent à l'ouverture ni un coup déjà animé.
+    // Ne jamais animer un coup déjà présent à l'ouverture.
     if (ply <= baseline.ply) return null;
-    // Un glisser du joueur local est en cours : on ne joue aucune animation du
-    // calque pour ne pas entrer en conflit avec le fantôme du doigt.
-    if (dragMovePly !== null && ply < dragMovePly) return null;
-    // Ce coup vient d'être confirmé par le serveur après un glisser du joueur :
-    // il est déjà visible, on évite le double dessin.
-    if (suppressMotionPly?.matchId === match.matchId && suppressMotionPly.ply === ply) return null;
+    // Coup joué localement (glisser-déposer) : la pièce est déjà à sa place,
+    // jamais re-animée par le calque de mouvement.
+    if (localMoveRef.current?.matchId === match.matchId && localMoveRef.current.ply === ply) return null;
     const id = `${match.matchId}:${ply}`;
-    const instant = dragMovePly === ply;
     const flip = match.playerColor !== "w";
+    const instant = false;
     if (match.gameType === "CHESS" && lastChessMove) {
       return planChessMove({
         id,
@@ -631,7 +623,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       });
     }
     return null;
-  }, [match, baseline, dragMovePly, lastChessMove, draughtsBefore, draughtsPosition, suppressMotionPly]);
+  }, [match, baseline, lastChessMove, draughtsBefore, draughtsPosition]);
 
   // Pièces capturées accumulées sur tout l'historique (déposées de chaque côté du board).
   const allCapturedPieces = useMemo<{ w: DraughtsPiece[]; b: DraughtsPiece[] }>(() => {
@@ -910,15 +902,15 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const handleDrop = useCallback(
     (from: string, to: string) => {
       if (!isYourTurn || from === to) {
-        setDragMovePly(null);
+        localMoveRef.current = null;
         return;
       }
-      setDragMovePly(movesCount + 1);
+      localMoveRef.current = { matchId: match.matchId, ply: movesCount + 1 };
       if (match?.gameType === "CHESS") {
         const source = SQUARES.find((square) => square === from);
         const destination = SQUARES.find((square) => square === to);
         if (!source || !destination) {
-          setDragMovePly(null);
+          localMoveRef.current = null;
           return;
         }
         if (
@@ -928,7 +920,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         ) {
           selectChessSquare(destination);
         } else {
-          setDragMovePly(null);
+          localMoveRef.current = null;
           selectChessSquare(source);
         }
       } else if (match?.gameType === "CHECKERS") {
@@ -944,7 +936,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         );
         if (legalMove) sendMove({ kind: "CHECKERS", ...legalMove });
         else {
-          setDragMovePly(null);
+          localMoveRef.current = null;
           selectDraughtsSquare(source);
         }
       }
@@ -953,7 +945,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       chessLegalMoves,
       draughtsLegalMoves,
       isYourTurn,
-      match?.gameType,
+      match,
       selectChessSquare,
       selectDraughtsSquare,
       sendMove,
