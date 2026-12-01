@@ -77,6 +77,7 @@ describe("animation des dames", () => {
       toDisplay: identity,
       renderPiece: () => null,
     })!;
+    expect(planned.plan.instant).toBe(true);
     expect(planned.hide).toEqual([]);
     expect(planned.plan.captures).toHaveLength(1);
     expect(planTiming(planned.plan, 220).travel).toBe(0);
