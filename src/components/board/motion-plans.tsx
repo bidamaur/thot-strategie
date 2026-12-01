@@ -2,7 +2,7 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 import type { DraughtsCoordinate, DraughtsPiece, DraughtsPosition } from "@/lib/engine/draughts";
-import { fractionOnSegment, type Cell, type MotionCapture, type MotionPlan } from "./piece-motion";
+import { type Cell, type MotionCapture, type MotionPlan } from "./piece-motion";
 
 /**
  * Traduction d'un coup DÉJÀ VALIDÉ par le moteur en séquence visuelle.
@@ -17,7 +17,7 @@ export interface PlannedMotion {
   promotionKey: string | null;
 }
 
-/** Dames : trajet case par case (prises multiples dans l'ordre réel), prises au passage, promotion. */
+/** Dames : translation directe départ→arrivée (style échecs), prises qui disparaissent à leur position, promotion. */
 export function planDraughtsMove(input: {
   id: string;
   move: { from: DraughtsCoordinate; path: DraughtsCoordinate[]; captures: DraughtsCoordinate[] };
@@ -33,22 +33,17 @@ export function planDraughtsMove(input: {
   const end = move.path[move.path.length - 1];
   if (!piece || !end) return null;
 
-  const cells = [move.from, ...move.path].map(toDisplay);
+  // Animation directe de la case de départ à la case d'arrivée (identique aux échecs).
+  const fromCell = toDisplay(move.from);
+  const toCell = toDisplay(end);
+  const cells = [fromCell, toCell];
+
+  // Pièces capturées : elles disparaissent à leur position pendant le trajet.
   const captures: MotionCapture[] = move.captures.flatMap((captured, index) => {
     const victim = before.board[captured.row]?.[captured.col];
     if (!victim) return [];
     const at = toDisplay(captured);
-    let step = Math.min(index, cells.length - 2);
-    let fraction = 0.5;
-    for (let i = 0; i < cells.length - 1; i += 1) {
-      const k = fractionOnSegment(cells[i]!, cells[i + 1]!, at);
-      if (k !== null) {
-        step = i;
-        fraction = k;
-        break;
-      }
-    }
-    return [{ key: `x${index}`, at, step: Math.max(0, step), fraction, node: renderPiece(victim) }];
+    return [{ key: `x${index}`, at, step: 0, fraction: 0.5, node: renderPiece(victim) }];
   });
 
   // Promotion lue dans la position validée par le moteur (jamais recalculée ici).

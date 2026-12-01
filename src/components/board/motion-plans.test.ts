@@ -38,21 +38,22 @@ describe("animation : géométrie", () => {
 });
 
 describe("animation des dames", () => {
-  it("prise multiple : un saut par étape, prises effacées dans l'ordre réel du passage", () => {
+  it("prise multiple : translation directe départ→arrivée, prises effacées pendant le trajet", () => {
     // Blanc en (6,1) ; noirs en (5,2) puis (3,4) : rafle de deux pièces.
     const position = board({ "6,1": W, "5,2": B, "3,4": B, "0,9": B });
     const { move, planned } = planFor(position, (moves) => moves.find((m) => m.captures.length === 2)!);
     expect(move.captures).toHaveLength(2);
+    // Translation directe comme aux échecs : départ → arrivée.
     const mover = planned.plan.movers[0]!;
-    expect(mover.path).toEqual([{ r: 6, c: 1 }, { r: 4, c: 3 }, { r: 2, c: 5 }]);
-    const byStep = [...planned.plan.captures].sort((a, b) => a.step - b.step);
-    expect(byStep.map((c) => `${c.at.r},${c.at.c}`)).toEqual(["5,2", "3,4"]);
-    expect(byStep.every((c) => c.fraction > 0 && c.fraction < 1)).toBe(true);
+    expect(mover.path).toEqual([{ r: 6, c: 1 }, { r: 2, c: 5 }]);
+    // Toutes les pièces capturées disparaissent pendant le trajet direct.
+    expect(planned.plan.captures).toHaveLength(2);
+    expect(planned.plan.captures.every((c) => c.step === 0 && c.fraction === 0.5)).toBe(true);
+    const byPos = [...planned.plan.captures].sort((a, b) => `${a.at.r},${a.at.c}`.localeCompare(`${b.at.r},${b.at.c}`));
+    expect(byPos.map((c) => `${c.at.r},${c.at.c}`)).toEqual(["3,4", "5,2"]);
     const timing = planTiming(planned.plan, 200);
-    const [first, second] = byStep.map((c) => timing.captureStarts[planned.plan.captures.indexOf(c)]!);
-    expect(second).toBeGreaterThan(first!);
-    expect(timing.travel).toBe(400);
-    expect(planned.hide).toEqual(["2,5"]);
+    expect(timing.travel).toBe(200);
+    expect(planned.hide).toEqual(["6,1", "2,5"]);
   });
 
   it("transformation en dame lue dans la position validée par le moteur", () => {
