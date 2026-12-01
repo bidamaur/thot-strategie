@@ -166,16 +166,16 @@ export function PieceMotionLayer({
       }
     }
 
-    // Prises : légère compression au passage de l'attaquant, puis effacement.
+    // Prises : la pièce capturée est soulevée puis emportée (comme à la main).
     plan.captures.forEach((capture, i) => {
       const ghost = root.querySelector<HTMLElement>(`[data-capture="${capture.key}"]`);
       if (!ghost) return;
       animations.push(
         ghost.animate(
           [
-            { offset: 0, opacity: 1, transform: "scale(1)" },
-            { offset: 0.35, opacity: 0.95, transform: "scale(1.04, 0.9)", easing: "ease-in" },
-            { offset: 1, opacity: 0, transform: "scale(0.6)" },
+            { offset: 0, opacity: 1, transform: "scale(1) rotate(0)" },
+            { offset: 0.3, opacity: 1, transform: "scale(1.15) rotate(-8deg)", easing: "ease-out" },
+            { offset: 1, opacity: 0, transform: "scale(0.7) translateY(-25%) rotate(-15deg)" },
           ],
           { duration: CAPTURE_MS, delay: captureStarts[i], fill: "both" },
         ),

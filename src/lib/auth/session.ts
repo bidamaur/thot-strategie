@@ -7,20 +7,31 @@ const scryptAsync = promisify(scrypt);
 export const SESSION_COOKIE_NAME = "thot_session";
 export const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
-const SESSION_SIGNING_KEY =
-  process.env.SESSION_SIGNING_KEY ??
-  (() => {
-    if (process.env.NODE_ENV === "production") {
-      console.warn(
-        "WARNING: SESSION_SIGNING_KEY not set in production. Using default insecure key.",
-      );
-      return "default-session-key-change-in-production";
-    }
-    return "dev-session-key-change-in-production";
-  })();
+const DEFAULT_SESSION_KEY = "default-session-key-change-in-production";
+const DEV_SESSION_KEY = "dev-session-key-change-in-production";
+
+let _signingKey: string | null = null;
+
+function resolveSigningKey(): string {
+  if (_signingKey) return _signingKey;
+  const envKey = process.env.SESSION_SIGNING_KEY;
+  if (envKey) {
+    _signingKey = envKey;
+    return _signingKey;
+  }
+  if (process.env.NODE_ENV === "production") {
+    console.warn(
+      "WARNING: SESSION_SIGNING_KEY not set in production. Using default insecure key.",
+    );
+    _signingKey = DEFAULT_SESSION_KEY;
+  } else {
+    _signingKey = DEV_SESSION_KEY;
+  }
+  return _signingKey;
+}
 
 export function hashSessionToken(token: string): string {
-  return createHmac("sha256", SESSION_SIGNING_KEY).update(token).digest("hex");
+  return createHmac("sha256", resolveSigningKey()).update(token).digest("hex");
 }
 
 export function verifySessionToken(token: string, storedHash: string): boolean {

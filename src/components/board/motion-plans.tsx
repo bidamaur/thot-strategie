@@ -61,7 +61,7 @@ export function planDraughtsMove(input: {
       captures,
       instant: input.instant,
     },
-    hide: input.instant ? [] : [keyOf(end)],
+    hide: input.instant ? [] : [keyOf(move.from), keyOf(end)],
     promotionKey: promoted ? keyOf(end) : null,
   };
 }

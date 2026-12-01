@@ -18,6 +18,9 @@ interface Game {
   result: Result;
   eloDelta: number | null;
   tournament: boolean;
+  matchScore: string;
+  pointsWon: number;
+  pointsLost: number;
 }
 interface Tally { played: number; wins: number; losses: number; draws: number; winRate: number | null }
 interface Stats {
@@ -148,12 +151,13 @@ export function MyGames() {
                     {g.tournament && <Trophy size={12} className="ml-1 inline text-gold" aria-label="Tournoi" />}
                   </p>
                   <p className="truncate text-xs text-ink-muted">
-                    {g.gameType === "CHESS" ? "Échecs" : LABELS[g.draughtsVariant ?? "INTERNATIONAL"]} · {LABELS[g.mode]} · {g.timeControlMinutes ? `${g.timeControlMinutes} min` : "sans pendule"} · {LABELS[g.color]}
+                    {g.gameType === "CHESS" ? "Échecs" : LABELS[g.draughtsVariant ?? "INTERNATIONAL"]} · {LABELS[g.mode]} · {g.timeControlMinutes ? `${g.timeControlMinutes} min` : "15 min"} · {LABELS[g.color]}
                   </p>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 text-right space-y-1">
                   {g.eloDelta !== null && <p className={`tabular text-xs ${g.eloDelta >= 0 ? "text-accent" : "text-danger"}`}>{g.eloDelta >= 0 ? "+" : ""}{g.eloDelta} ELO</p>}
-                  <p className="text-[11px] text-ink-muted">{new Date(g.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</p>
+                  <p className="tabular text-xs text-gold">{g.pointsWon > 0 ? `+${g.pointsWon}` : g.pointsWon} pts</p>
+                  <p className="text-[10px] text-ink-muted">{g.matchScore} · {new Date(g.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</p>
                 </div>
               </li>
             ))}

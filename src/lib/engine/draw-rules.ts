@@ -39,7 +39,7 @@ export interface DrawRules {
 
 export const DEFAULT_DRAW_RULES: DrawRules = {
   repetition: true,
-  kingMovesInternational: 25,
+  kingMovesInternational: 20,
   kingMovesEnglish: 40,
   endgameRules: true,
   drawOfferMinPlies: 2,

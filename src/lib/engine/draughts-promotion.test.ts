@@ -131,6 +131,33 @@ describe("dames internationales : promotion pendant une rafle", () => {
     expect(move?.captures).toHaveLength(4);
     expect(end(move!.path)).toEqual(at(2, 9));
   });
+
+  it("rafle : pion monte, mange en avant, puis rentre manger sur la même ligne (prise arrière)", () => {
+    // Blanc à (6,1). Mange noir à (7,2) en avant → atterrit (8,3).
+    // Puis mange noir à (7,4) en arrière → atterrit (6,5) : même ligne que le départ.
+    const start = position("INTERNATIONAL", "w", [
+      [6, 1, "w"],
+      [7, 2, "b"], [7, 4, "b"],
+    ]);
+    const moves = getLegalDraughtsMoves(start);
+    expect(moves).toHaveLength(1);
+    expect(moves[0].path).toEqual([at(8, 3), at(6, 5)]);
+    expect(moves[0].captures).toEqual([at(7, 2), at(7, 4)]);
+    const after = applyDraughtsMove(start, moves[0]);
+    expect(pieceAt(after, at(6, 5))).toEqual({ color: "w", king: false });
+    expect(after.board.flat().filter((p) => p?.color === "b")).toHaveLength(0);
+  });
+
+  it("rafle : interdit de capturer deux fois la même pièce adverse", () => {
+    const start = position("INTERNATIONAL", "w", [
+      [6, 1, "w"],
+      [7, 2, "b"], [5, 4, "b"],
+    ]);
+    const moves = getLegalDraughtsMoves(start);
+    const move = moves.find((m) => m.captures.length === 1 && m.captures[0]!.row === 7);
+    expect(move).toBeDefined();
+    expect(move!.captures).toHaveLength(1);
+  });
 });
 
 describe("dames anglaises : règle propre inchangée", () => {

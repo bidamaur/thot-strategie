@@ -1774,8 +1774,6 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       const queueSettings = await getSettings([
         "matchmaking.casualEnabled",
         "matchmaking.ratedEnabled",
-        "matchmaking.timeControlMin",
-        "matchmaking.timeControlMax",
       ] as const);
       if (requestedMode === "CASUAL" && !queueSettings["matchmaking.casualEnabled"]) {
         socket.emit("server_error", { message: "Les parties amicales sont momentanément fermées." });
@@ -1786,14 +1784,9 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         return;
       }
 
-      const rawTime = payload.timeControlMinutes;
-      const timeControlMinutes =
-        typeof rawTime === "number" &&
-        Number.isInteger(rawTime) &&
-        rawTime >= queueSettings["matchmaking.timeControlMin"] &&
-        rawTime <= queueSettings["matchmaking.timeControlMax"]
-          ? rawTime
-          : null;
+      // Cadence fixe par défaut : 15 minutes. Le temps est proposé dans la salle
+      // de jeu avant le début de la partie, pas au moment de la recherche.
+      const timeControlMinutes = 15;
 
       // Quota quotidien de l'offre gratuite : vérifié au lancement seulement,
       // jamais pendant une partie (aucune partie commencée n'est interrompue).
@@ -2072,7 +2065,14 @@ export function attachSocketServer(httpServer: HttpServer): Server {
             where: { id: playerId },
             select: { pointsFree: true },
           });
+          const opponent = await transaction.user.findUnique({
+            where: { id: opponentId },
+            select: { pointsFree: true },
+          });
           if (!proposer || proposer.pointsFree < amount) {
+            throw new InsufficientBetBalanceError();
+          }
+          if (!opponent || opponent.pointsFree < amount) {
             throw new InsufficientBetBalanceError();
           }
 

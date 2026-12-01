@@ -16,8 +16,6 @@ export async function GET(request: Request) {
     getSettings([
       "matchmaking.casualEnabled",
       "matchmaking.ratedEnabled",
-      "matchmaking.timeControlMin",
-      "matchmaking.timeControlMax",
     ] as const),
     getMoneyRules(),
     loadRatingSettings(),
@@ -60,7 +58,6 @@ export async function GET(request: Request) {
       RATED: s["matchmaking.ratedEnabled"],
       MONEY: money.enabled,
     },
-    timeControl: { min: s["matchmaking.timeControlMin"], max: s["matchmaking.timeControlMax"] },
     cadences: rating.cadences,
     money: {
       minStake: money.minStake,

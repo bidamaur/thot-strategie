@@ -47,11 +47,35 @@ export async function listMyGames(userId: string, opts: { cursor?: string | null
       id: true, gameType: true, draughtsVariant: true, mode: true, timeControlMinutes: true, createdAt: true,
       winnerId: true, playerWhiteId: true, eloDeltaWhite: true, eloDeltaBlack: true, tournamentMatchId: true,
       playerWhite: OPPONENT, playerBlack: OPPONENT,
+      resultRecord: { select: { whitePointsChange: true, blackPointsChange: true } },
     },
   });
   const hasMore = rows.length > PAGE;
-  const items = rows.slice(0, PAGE).map((m) => {
+  const pageRows = rows.slice(0, PAGE);
+
+  // ── Agrégats par adversaire (score de la série + points gagnés/perdus) ──
+  const opponentStats = new Map<string, { wins: number; losses: number; draws: number; pointsWon: number; pointsLost: number }>();
+  for (const m of pageRows) {
     const white = m.playerWhiteId === userId;
+    const oppId = white ? m.playerBlack?.id : m.playerWhite?.id;
+    if (!oppId) continue;
+    const r = outcome(userId, m);
+    let entry = opponentStats.get(oppId);
+    if (!entry) { entry = { wins: 0, losses: 0, draws: 0, pointsWon: 0, pointsLost: 0 }; opponentStats.set(oppId, entry); }
+    if (r === "WIN") entry.wins += 1;
+    else if (r === "LOSS") entry.losses += 1;
+    else entry.draws += 1;
+    const rc = m.resultRecord;
+    const won = white ? (rc?.whitePointsChange ?? 0) : (rc?.blackPointsChange ?? 0);
+    const lost = white ? (rc?.blackPointsChange ?? 0) : (rc?.whitePointsChange ?? 0);
+    entry.pointsWon += Math.max(0, won);
+    entry.pointsLost += Math.max(0, -lost);
+  }
+
+  const items = pageRows.map((m) => {
+    const white = m.playerWhiteId === userId;
+    const oppId = white ? m.playerBlack?.id : m.playerWhite?.id;
+    const stats = oppId ? opponentStats.get(oppId) : null;
     return {
       id: m.id,
       gameType: m.gameType,
@@ -64,6 +88,10 @@ export async function listMyGames(userId: string, opts: { cursor?: string | null
       result: outcome(userId, m),
       eloDelta: white ? m.eloDeltaWhite : m.eloDeltaBlack,
       tournament: Boolean(m.tournamentMatchId),
+      // Score de la série contre cet adversaire (victoires-défaites-nulles).
+      matchScore: stats ? `${stats.wins}-${stats.losses}-${stats.draws}` : "0-0-0",
+      pointsWon: stats?.pointsWon ?? 0,
+      pointsLost: stats?.pointsLost ?? 0,
     };
   });
   const hiddenOlder = since && !opts.cursor ? await prisma.match.count({ where: { ...mine(userId), createdAt: { lt: since } } }) : 0;

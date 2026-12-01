@@ -22,7 +22,8 @@ export interface QueueEntry {
   rating: number;
   strategy: MatchmakingStrategy;
   criteria: MatchmakingCriteria;
-  timeControlMinutes: number | null;
+  /** Cadence fixe : 15 minutes pour toutes les parties. */
+  timeControlMinutes: number;
   profile: PlayerProfile;
   enqueuedAt: number;
   matching?: boolean;
@@ -55,11 +56,10 @@ interface Bucket {
  * jeu, variante, cadence, mode et montant de mise. Un joueur en mode amical
  * ne sera donc jamais apparié dans une partie classée ou rémunérée.
  */
-export function bucketKey(entry: Pick<QueueEntry, "gameType" | "draughtsVariant" | "timeControlMinutes" | "mode" | "stake">): string {
+export function bucketKey(entry: Pick<QueueEntry, "gameType" | "draughtsVariant" | "mode" | "stake">): string {
   return [
     entry.gameType,
     entry.gameType === "CHECKERS" ? entry.draughtsVariant ?? "INTERNATIONAL" : "-",
-    entry.timeControlMinutes ?? "ANY",
     entry.mode,
     entry.mode === "MONEY" ? entry.stake ?? 0 : "-",
   ].join(":");

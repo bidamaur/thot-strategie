@@ -105,13 +105,11 @@ export function MatchmakingClient() {
     };
   }, []);
   const [draughtsVariant, setDraughtsVariant] = useState<"INTERNATIONAL" | "ENGLISH">("INTERNATIONAL");
-  const [timeControl, setTimeControl] = useState<number | null>(null);
   const [stake, setStake] = useState<number | null>(null);
   const [moneyConsent, setMoneyConsent] = useState(false);
   const [waiting, setWaiting] = useState<Record<string, number> | null>(null);
   const [playOptions, setPlayOptions] = useState<{
     modes: Record<GameMode, boolean>;
-    timeControl: { min: number; max: number };
     money: {
       minStake: number;
       maxStake: number;
@@ -121,6 +119,7 @@ export function MatchmakingClient() {
       reason: string | null;
       available: string;
     };
+    ratings: { variant: string; cadence: string | null; rating: number; gamesPlayed: number }[];
   } | null>(null);
 
   useEffect(() => {
@@ -132,7 +131,9 @@ export function MatchmakingClient() {
       .catch(() => undefined);
     try {
       const stored = window.localStorage.getItem("thot-strategie-draughts-variant");
-      if (stored === "ENGLISH" || stored === "INTERNATIONAL") setDraughtsVariant(stored);
+      if (stored === "ENGLISH" || stored === "INTERNATIONAL") {
+        queueMicrotask(() => setDraughtsVariant(stored));
+      }
     } catch {
       // stockage indisponible : valeur par défaut
     }
@@ -270,7 +271,6 @@ export function MatchmakingClient() {
       mode: gameMode,
       stake: gameMode === "MONEY" ? stake : null,
       draughtsVariant: gameType === "CHECKERS" ? draughtsVariant : undefined,
-      timeControlMinutes: timeControl,
       strategy,
       criteria:
         strategy === "TARGETED"
@@ -557,29 +557,6 @@ export function MatchmakingClient() {
                 </select>
               </label>
             )}
-            <div className="text-xs font-medium text-ink-muted">
-              Cadence
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {([null, 3, 5, 10, 15] as const)
-                  .filter(
-                    (minutes) =>
-                      minutes === null ||
-                      !playOptions ||
-                      (minutes >= playOptions.timeControl.min && minutes <= playOptions.timeControl.max),
-                  )
-                  .map((minutes) => (
-                    <button
-                      key={minutes ?? "none"}
-                      type="button"
-                      disabled={searching}
-                      onClick={() => setTimeControl(minutes)}
-                      className={`btn min-h-0 px-3 py-1.5 text-xs ${timeControl === minutes ? "btn-primary" : "btn-ghost"}`}
-                    >
-                      {minutes === null ? "Sans pendule" : `${minutes} min`}
-                    </button>
-                  ))}
-              </div>
-            </div>
           </div>
 
           {gameMode === "MONEY" && playOptions && (

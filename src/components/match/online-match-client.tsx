@@ -23,6 +23,7 @@ import {
   Wifi,
   WifiOff,
   X,
+  MoreHorizontal,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,6 +49,7 @@ import {
   createDraughtsPosition,
   getLegalDraughtsMoves,
   type DraughtsCoordinate,
+  type DraughtsPiece,
   type DraughtsPosition,
 } from "@/lib/engine/draughts";
 import {
@@ -63,6 +65,7 @@ import {
 import { playPieceMoveSound } from "@/lib/game-feedback";
 import type {
   ClientToServerEvents,
+  OnlineDraughtsPly,
   OnlinePly,
   ServerToClientEvents,
 } from "@/types";
@@ -212,10 +215,23 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const closeProfile = useCallback(() => setProfileOpen(false), []);
   // Coup joué par glisser : la pièce est déjà à sa place, pas d'animation.
   const [dragMovePly, setDragMovePly] = useState<number | null>(null);
+  // Ply d'un coup initié par glisser du joueur local : confirmé par le serveur,
+  // il ne doit pas être rejoué par le calque d'animation.
+  const [suppressMotionPly, setSuppressMotionPly] = useState<{ matchId: string; ply: number } | null>(null);
   const [betProposal, setBetProposal] = useState<{ amount: number; by: string } | null>(null);
+  // Modales propositions sur mobile (sauf chat, déjà en modal).
+  const [drawModalOpen, setDrawModalOpen] = useState(false);
+  const [timeModalOpen, setTimeModalOpen] = useState(false);
+  const [betModalOpen, setBetModalOpen] = useState(false);
+  const [proposalsMenuOpen, setProposalsMenuOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth < 1024);
+  // Dernier message chat affiché en bulle éphémère au-dessus du board (3 s).
+  const [lastChatAnnounce, setLastChatAnnounce] = useState<{ id: string; text: string; from: string; ts: number } | null>(null);
+  const chatAnnounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendChatMessage = () => {
     if (!chatInput.trim() || !socketRef.current || !match) return;
-    const text = chatInput.trim();
+    const text = chatInput.trim().slice(0, 200);
+    if (!text) return;
     // Affichage immédiat ; la confirmation du serveur (même clientId) le remplacera.
     const clientId = newClientId();
     setChatMessages((prev) => [...prev, optimisticEntry(clientId, match.playerId, text)]);
@@ -242,6 +258,13 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   }, []);
   const betAmountInputRef = useRef<HTMLInputElement | null>(null);
   const counterBetAmountInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(typeof window !== "undefined" && window.innerWidth < 1024);
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   useEffect(() => {
     const scrollToBottom = () => {
@@ -331,6 +354,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       setError("");
     });
     socket.on("move_accepted", (state) => {
+      const pendingPly = dragMovePly;
       setMatch((current) => {
         if (!current || current.matchId !== state.matchId) return current;
         if (state.moves.length > current.moves.length) playPieceMoveSound();
@@ -340,11 +364,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       });
       setPendingMove(false);
       setSelectedSquare(null);
+      setDragMovePly(null);
+      if (pendingPly !== null) setSuppressMotionPly({ matchId: state.matchId, ply: pendingPly });
       setError("");
     });
     socket.on("time_proposed", ({ minutes, by }) => {
       setTimeProposal(minutes);
       setTimeProposalBy(by);
+      if (isMobile && by !== match?.playerId) setTimeModalOpen(true);
     });
     socket.on("time_accepted", ({ minutes }) => {
       setTimeProposal(null);
@@ -363,6 +390,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           : current,
       );
       setPendingAction(false);
+      if (isMobile && offeredByPlayerId !== match?.playerId) setDrawModalOpen(true);
     });
     socket.on("match_finished", ({
       matchId: finishedMatchId,
@@ -445,6 +473,10 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     socket.on("chat_message", (message) => {
       if (message.matchId !== matchId) return;
       setChatMessages((prev) => mergeChatMessage(prev, message));
+      const announce = { id: message.id, text: message.text, from: message.from, ts: Date.now() };
+      setLastChatAnnounce(announce);
+      if (chatAnnounceTimerRef.current) clearTimeout(chatAnnounceTimerRef.current);
+      chatAnnounceTimerRef.current = setTimeout(() => setLastChatAnnounce(null), 30000);
     });
     socket.on("chat_history", ({ matchId: historyMatchId, messages }) => {
       if (historyMatchId !== matchId) return;
@@ -465,6 +497,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       );
       setPendingAction(false);
       setError("");
+      if (isMobile && by !== match?.playerId) setBetModalOpen(true);
     });
     socket.on("bet_accepted", ({ matchId: betMatchId, amount, by }) => {
       if (betMatchId !== matchId) return;
@@ -522,6 +555,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         clearTimeout(rematchTimeoutRef.current);
         rematchTimeoutRef.current = null;
       }
+      if (chatAnnounceTimerRef.current) clearTimeout(chatAnnounceTimerRef.current);
       socket.disconnect();
       socketRef.current = null;
     };
@@ -543,10 +577,10 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   );
   // ── Animation du dernier coup validé (affichage seulement) ──
   // Coups déjà présents à l'ouverture de la partie : jamais rejoués.
-  const [baseline, setBaseline] = useState<{ matchId: string; ply: number } | null>(null);
-  if (match && baseline?.matchId !== match.matchId) {
-    setBaseline({ matchId: match.matchId, ply: match.moves.length });
-  }
+  const baseline = useMemo<{ matchId: string; ply: number } | null>(() => {
+    if (!match) return null;
+    return { matchId: match.matchId, ply: match.moves.length };
+  }, [match?.matchId]);
   const draughtsBefore = useMemo(
     () =>
       match?.gameType === "CHECKERS" && match.moves.length > 0
@@ -558,7 +592,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const motionCandidate = useMemo((): PlannedMotion | null => {
     if (!match || !baseline || baseline.matchId !== match.matchId) return null;
     const ply = match.moves.length;
+    // Ne jamais animer un coup déjà présent à l'ouverture ni un coup déjà animé.
     if (ply <= baseline.ply) return null;
+    // Un glisser du joueur local est en cours : on ne joue aucune animation du
+    // calque pour ne pas entrer en conflit avec le fantôme du doigt.
+    if (dragMovePly !== null && ply < dragMovePly) return null;
+    // Ce coup vient d'être confirmé par le serveur après un glisser du joueur :
+    // il est déjà visible, on évite le double dessin.
+    if (suppressMotionPly?.matchId === match.matchId && suppressMotionPly.ply === ply) return null;
     const id = `${match.matchId}:${ply}`;
     const instant = dragMovePly === ply;
     const flip = match.playerColor !== "w";
@@ -590,7 +631,33 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       });
     }
     return null;
-  }, [match, baseline, dragMovePly, lastChessMove, draughtsBefore, draughtsPosition]);
+  }, [match, baseline, dragMovePly, lastChessMove, draughtsBefore, draughtsPosition, suppressMotionPly]);
+
+  // Pièces capturées accumulées sur tout l'historique (déposées de chaque côté du board).
+  const allCapturedPieces = useMemo<{ w: DraughtsPiece[]; b: DraughtsPiece[] }>(() => {
+    if (!match || match.moves.length === 0 || match.gameType !== "CHECKERS") return { w: [], b: [] };
+    const variant = match.draughtsVariant ?? "INTERNATIONAL";
+    const result: { w: DraughtsPiece[]; b: DraughtsPiece[] } = { w: [], b: [] };
+    let position = createDraughtsPosition(variant);
+    for (const raw of match.moves) {
+      if (raw.kind !== "CHECKERS") continue;
+      const move = raw as OnlineDraughtsPly;
+      const before = position;
+      position = applyDraughtsMove(position, move);
+      const fromKey = coordinateKey(move.from);
+      for (let r = 0; r < before.board.length; r += 1) {
+        for (let c = 0; c < before.board[r].length; c += 1) {
+          const key = `${r},${c}`;
+          if (key === fromKey) continue;
+          const p = before.board[r]?.[c];
+          const p2 = position.board[r]?.[c];
+          if (p && !p2) result[p.color].push(p);
+        }
+      }
+    }
+    return result;
+  }, [match]);
+
   const motion = usePieceMotion(motionCandidate, boardPrefs.animation !== "none" && !prefersReducedMotion());
 
   const remainingPieceCount =
@@ -642,6 +709,11 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       return [];
     }
   }, [match]);
+  const drawProgress = useMemo(() => {
+    if (drawCounters.length === 0) return null;
+    const king = drawCounters.find((c) => c.rule === "KING_MOVES");
+    return king ?? drawCounters[0];
+  }, [drawCounters]);
   const opponentOfferedDraw = !!match?.drawOfferById && match.drawOfferById !== match.playerId;
   const canOfferDraw =
     match?.status === "IN_PROGRESS" &&
@@ -672,6 +744,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     }
     setPendingAction(true);
     setError("");
+    setDrawModalOpen(false);
     socketRef.current?.emit("respond_draw_offer", {
       matchId: match.matchId,
       accept,
@@ -733,6 +806,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     if (match.betStatus !== "PROPOSED" && match.betStatus !== "COUNTERED") return;
     setPendingAction(true);
     setError("");
+    setBetModalOpen(false);
     socketRef.current?.emit(
       accept ? "accept_bet" : "reject_bet",
       { matchId: match.matchId },
@@ -744,6 +818,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     if (match.betStatus !== "PROPOSED" && match.betStatus !== "COUNTERED") return;
     setPendingAction(true);
     setError("");
+    setBetModalOpen(false);
     socketRef.current?.emit("counter_bet", { matchId: match.matchId, amount });
   };
 
@@ -834,12 +909,18 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const movesCount = match?.moves.length ?? 0;
   const handleDrop = useCallback(
     (from: string, to: string) => {
-      if (!isYourTurn || from === to) return;
+      if (!isYourTurn || from === to) {
+        setDragMovePly(null);
+        return;
+      }
       setDragMovePly(movesCount + 1);
       if (match?.gameType === "CHESS") {
         const source = SQUARES.find((square) => square === from);
         const destination = SQUARES.find((square) => square === to);
-        if (!source || !destination) return;
+        if (!source || !destination) {
+          setDragMovePly(null);
+          return;
+        }
         if (
           chessLegalMoves.some(
             (move) => move.from === source && move.to === destination,
@@ -847,6 +928,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         ) {
           selectChessSquare(destination);
         } else {
+          setDragMovePly(null);
           selectChessSquare(source);
         }
       } else if (match?.gameType === "CHECKERS") {
@@ -861,7 +943,10 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
               coordinateKey(destination),
         );
         if (legalMove) sendMove({ kind: "CHECKERS", ...legalMove });
-        else selectDraughtsSquare(source);
+        else {
+          setDragMovePly(null);
+          selectDraughtsSquare(source);
+        }
       }
     },
     [
@@ -999,8 +1084,10 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     ((timeProposal !== null && timeProposalBy === match.playerId) ||
       (timeProposal === null && match.moves.length === 0 && mode === "CASUAL"));
 
-  const respondToTime = (accept: boolean) =>
+  const respondToTime = (accept: boolean) => {
+    setTimeModalOpen(false);
     socketRef.current?.emit("respond_time", { matchId: match.matchId, accept });
+  };
 
   // Barre d'actions unique (mobile et ordinateur) : icône + libellé court, toujours lisible.
   const toolbarButton = "flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium transition-colors disabled:opacity-40";
@@ -1062,33 +1149,72 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           )}
         </button>
       )}
+      <button
+        type="button"
+        onClick={() => setProposalsMenuOpen(!proposalsMenuOpen)}
+        className={`${toolbarButton} relative text-ink-soft hover:bg-surface-2 lg:hidden`}
+        aria-label="Propositions"
+      >
+        <MoreHorizontal className="size-5" />
+        Plus
+      </button>
     </div>
   );
 
-  // Dames : compteurs officiels vers le nul automatique.
-  const quietCounter =
-    match.status === "IN_PROGRESS" && drawCounters.length > 0 ? (
-      <div role="status" className="card-muted space-y-1.5 px-3 py-2 text-xs text-ink-muted">
-        {drawCounters.map((counter) => {
-          const close = counter.current >= counter.limit * 0.75 || (counter.rule === "REPETITION" && counter.current >= 2);
-          return (
-            <div key={counter.rule} className={close ? "text-gold" : undefined}>
-              <div className="flex items-center justify-between gap-2">
-                <span>{counter.label}</span>
-                <span className="tabular font-semibold">
-                  {counter.current}/{counter.limit}
-                </span>
-              </div>
-              <div aria-hidden="true" className="mt-1 h-1 overflow-hidden rounded-full bg-line">
-                <div
-                  className="h-full rounded-full bg-gold/70 transition-[width]"
-                  style={{ width: `${Math.min(100, (counter.current / counter.limit) * 100)}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
-        <p>Match nul automatique à la limite (règlement officiel).</p>
+  // Menu déroulant des propositions (mobile uniquement) — s'ouvre sous le bouton "Plus".
+  const proposalsMenu =
+    isMobile && proposalsMenuOpen && match?.status === "IN_PROGRESS" ? (
+      <div className="fixed bottom-[76px] left-4 right-4 z-[50] flex flex-col gap-1 rounded-xl border border-line bg-surface p-2 shadow-xl animate-rise">
+        {canOfferDraw && (
+          <button
+            type="button"
+            onClick={() => { offerDraw(); setProposalsMenuOpen(false); }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm rounded-lg hover:bg-surface-2 text-ink"
+          >
+            <span className="flex items-center gap-2">
+              <Handshake className="size-4" /> {opponentOfferedDraw ? "Accepter nul" : match.drawOfferById === match.playerId ? "Nul proposé" : "Proposer nul"}
+            </span>
+            {offerBlock?.kind === "COOLDOWN" ? <span className="text-xs text-ink-muted">{Math.ceil(offerBlock.remainingPlies / 2)}</span> : null}
+          </button>
+        )}
+        {showTimeTools && timeProposal === null && (
+          <button
+            type="button"
+            onClick={() => { setProposalsMenuOpen(false); }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm rounded-lg hover:bg-surface-2 text-ink"
+            disabled={!socketConnected || pendingAction}
+          >
+            <span className="flex items-center gap-2">
+              <Clock className="size-4" /> Proposer le temps
+            </span>
+          </button>
+        )}
+        {showFriendlyStake && match.moves.length === 0 && (
+          <button
+            type="button"
+            onClick={() => { setProposalsMenuOpen(false); }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm rounded-lg hover:bg-surface-2 text-ink"
+            disabled={
+              !socketConnected ||
+              pendingAction ||
+              typeof match.pointsBalance !== "number" ||
+              match.pointsBalance < 1 ||
+              typeof match.opponentPointsBalance !== "number" ||
+              match.opponentPointsBalance < 1
+            }
+          >
+            <span className="flex items-center gap-2">
+              <Swords className="size-4" /> Défi en points
+            </span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setProposalsMenuOpen(false)}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-surface-2 text-ink-muted"
+        >
+          <X className="size-4" /> Fermer
+        </button>
       </div>
     ) : null;
 
@@ -1249,10 +1375,50 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
 
         {playerStrip("opponent")}
 
+        {/* Message chat éphémère : dernier message uniquement, disparaît après 30 s */}
+        {lastChatAnnounce && (
+          <div
+            className="fixed top-[64px] left-0 right-0 z-50 w-full text-center pointer-events-none"
+            style={{ maxWidth: "100vw" }}
+          >
+            <span
+              className="inline-block px-2 py-1 text-xs text-white truncate max-w-[calc(100vw-4rem)]"
+              title={lastChatAnnounce.text}
+            >
+              {lastChatAnnounce.from === match.playerId ? "Vous" : match.opponentUsername}:{" "}
+              {lastChatAnnounce.text.length > 70 ? `${lastChatAnnounce.text.slice(0, 70)}…` : lastChatAnnounce.text}
+            </span>
+          </div>
+        )}
+
+        {/* Pièces capturées par l'adversaire (côté haut du board) = pièces du joueur perdues */}
+        {match.gameType === "CHECKERS" && (
+          <div className="board-fit mb-1 px-2">
+            <div className="flex items-center justify-end gap-1 px-1 py-0.5">
+              <span className="text-[10px] text-ink-muted/60 font-medium">Adversaire</span>
+              <div className="flex gap-1">
+                {allCapturedPieces[match.playerColor]?.slice(0, 6).map((p, i) => (
+                  <span
+                    key={i}
+                    className={`relative size-5 rounded-full border border-line shadow-sm flex items-center justify-center ${
+                      p.color === "w" ? "bg-[#f1ece0] text-zinc-700 border-[#cfc9b6]" : "bg-[#2b241f] text-amber-200 border-[#14100d]"
+                    }`}
+                  >
+                    {p.king ? <Crown className="size-[60%]" /> : "●"}
+                  </span>
+                ))}
+                {allCapturedPieces[match.playerColor]?.length > 6 && (
+                  <span className="text-[10px] font-semibold text-ink-muted">+{(allCapturedPieces[match.playerColor] ?? []).length - 6}</span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="board-fit relative">
           <div
             ref={boardZoneRef}
-            className="board-touch-zone relative grid aspect-square w-full overflow-hidden rounded-md border-[3px] border-board-frame shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:rounded-xl sm:border-[6px]"
+            className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-1 sm:p-2 rounded-md border-[3px] border-board-frame shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:rounded-xl sm:border-[6px]"
             style={{
               gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
             }}
@@ -1400,13 +1566,37 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
               <PieceMotionLayer
                 plan={motion.active.plan}
                 size={boardSize}
-                stepMs={animationMs(boardPrefs)}
+                stepMs={animationMs(boardPrefs) * (isMobile ? 0.7 : 1)}
                 style={boardPrefs.animation === "lift" ? "lift" : "slide"}
                 onDone={motion.finish}
               />
             )}
           </div>
         </div>
+
+        {/* Pièces capturées par le joueur (côté bas du board) = pièces adversaires gagnées */}
+        {match.gameType === "CHECKERS" && (
+          <div className="board-fit mb-1 px-2">
+            <div className="flex items-center justify-start gap-1 px-1 py-0.5">
+              <span className="text-[10px] text-ink-muted/60 font-medium">Vous</span>
+              <div className="flex gap-1">
+                {allCapturedPieces[match.playerColor === "w" ? "b" : "w"]?.slice(0, 6).map((p, i) => (
+                  <span
+                    key={i}
+                    className={`relative size-5 rounded-full border border-line shadow-sm flex items-center justify-center ${
+                      p.color === "w" ? "bg-[#f1ece0] text-zinc-700 border-[#cfc9b6]" : "bg-[#2b241f] text-amber-200 border-[#14100d]"
+                    }`}
+                  >
+                    {p.king ? <Crown className="size-[60%]" /> : "●"}
+                  </span>
+                ))}
+                {allCapturedPieces[match.playerColor === "w" ? "b" : "w"]?.length > 6 && (
+                  <span className="text-[10px] font-semibold text-ink-muted">+{(allCapturedPieces[match.playerColor === "w" ? "b" : "w"] ?? []).length - 6}</span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {playerStrip("self")}
 
@@ -1428,28 +1618,28 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
 
         {match.status === "IN_PROGRESS" && (
           <div className="board-fit sticky bottom-0 z-30 mt-auto space-y-1.5 rounded-t-2xl bg-canvas/95 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md lg:hidden">
-            {drawOfferPanel}
-            {timeProposal !== null && timeProposalBy && timeProposalBy !== match.playerId && (
-              <div className="card-muted flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span className="flex items-center gap-1.5">
-                  <Clock className="size-4 text-gold" /> {timeProposal} min proposées
-                </span>
-                <span className="flex gap-1.5">
-                  <button type="button" onClick={() => respondToTime(true)} className="btn btn-primary min-h-0 px-3 py-1.5 text-xs">Oui</button>
-                  <button type="button" onClick={() => respondToTime(false)} className="btn btn-ghost min-h-0 px-3 py-1.5 text-xs">Non</button>
-                </span>
-              </div>
-            )}
-            {showFriendlyStake && (match.betStatus === "PROPOSED" || match.betStatus === "COUNTERED") && match.betProposedById !== match.playerId && (
-              <a href="#defi-points" className="card-muted flex items-center justify-between gap-2 px-3 py-2 text-sm text-gold">
-                <span>Défi proposé : {match.betAmount} pts</span>
-                <span className="text-xs underline">Répondre</span>
-              </a>
-            )}
-            {quietCounter}
             {gameToolbar}
+            {proposalsMenu}
           </div>
         )}
+      
+      {/* Top progress bar spanning game room (draw progress) */}
+      {drawProgress && match.status === "IN_PROGRESS" && (
+        <div className="board-fit sticky top-0 z-40 mt-3 px-3">
+          <div className="card-muted rounded-xl border border-line px-3 py-2 text-xs text-ink-muted">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span>{drawProgress.label}</span>
+              <span className="tabular font-semibold">{drawProgress.current}/{drawProgress.limit}</span>
+            </div>
+            <div className="h-1 overflow-hidden rounded-full bg-line">
+              <div
+                className="h-full rounded-full bg-gold/70 transition-[width]"
+                style={{ width: `${Math.min(100, (drawProgress.current / drawProgress.limit) * 100)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
         <DragGhost drag={drag}>
           {match.gameType === "CHECKERS"
@@ -1538,7 +1728,6 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           <div className="card hidden space-y-2 p-3 lg:block">
             <p className="eyebrow px-1">Actions de la partie</p>
             {drawOfferPanel}
-            {quietCounter}
             {gameToolbar}
           </div>
         )}
@@ -1604,7 +1793,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                 <input type="number" min="1" placeholder="Montant" ref={betAmountInputRef} className="field" disabled={!socketConnected || pendingAction} />
                 <button
                   type="button"
-                  disabled={!socketConnected || pendingAction || typeof match.pointsBalance !== "number" || match.pointsBalance < 1}
+                  disabled={
+                    !socketConnected ||
+                    pendingAction ||
+                    typeof match.pointsBalance !== "number" ||
+                    match.pointsBalance < 1 ||
+                    typeof match.opponentPointsBalance !== "number" ||
+                    match.opponentPointsBalance < 1
+                  }
                   onClick={() => {
                     const amount = Number(betAmountInputRef.current?.value ?? 0);
                     if (Number.isInteger(amount) && amount >= 1) proposeBet(amount);
@@ -1827,6 +2023,101 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       )}
 
       {profileOpen && <OpponentProfileModal matchId={match.matchId} onClose={closeProfile} />}
+
+      {/* Mobile : modal proposition de nulle (adversaire) */}
+      {isMobile && drawModalOpen && match?.drawOfferById && match.drawOfferById !== match.playerId && (
+        <Modal title="Match nul proposé" onClose={() => setDrawModalOpen(false)} wide>
+          <p className="mb-4 text-sm text-ink">
+            {match.opponentUsername} vous propose le match nul.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => { respondToDrawOffer(true); setDrawModalOpen(false); }}
+              className="btn btn-primary flex-1"
+            >
+              <Check className="size-4" /> Accepter
+            </button>
+            <button
+              type="button"
+              onClick={() => { respondToDrawOffer(false); setDrawModalOpen(false); }}
+              className="btn btn-ghost flex-1"
+            >
+              <X className="size-4" /> Refuser
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Mobile : modal proposition de cadence (adversaire) */}
+      {isMobile && timeModalOpen && timeProposal !== null && timeProposalBy && timeProposalBy !== match.playerId && (
+        <Modal title="Proposition de cadence" onClose={() => setTimeModalOpen(false)} wide>
+          <p className="mb-4 text-sm text-ink">
+            {match.opponentUsername} propose {timeProposal} min par joueur.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => { respondToTime(true); setTimeModalOpen(false); }}
+              className="btn btn-primary flex-1"
+            >
+              Oui
+            </button>
+            <button
+              type="button"
+              onClick={() => { respondToTime(false); setTimeModalOpen(false); }}
+              className="btn btn-ghost flex-1"
+            >
+              Non
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Mobile : modal défi en points (adversaire) */}
+      {isMobile && betModalOpen && match?.betStatus === "PROPOSED" && match.betProposedById && match.betProposedById !== match.playerId && (
+        <Modal title="Défi en points" onClose={() => setBetModalOpen(false)} wide>
+          <p className="mb-4 text-sm text-ink">
+            {match.opponentUsername} vous défie pour {match.betAmount} pts.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => { respondToBet(true); setBetModalOpen(false); }}
+              className="btn btn-primary flex-1"
+            >
+              <Check className="size-4" /> Accepter
+            </button>
+            <button
+              type="button"
+              onClick={() => { respondToBet(false); setBetModalOpen(false); }}
+              className="btn btn-ghost flex-1"
+            >
+              <X className="size-4" /> Refuser
+            </button>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <input
+              type="number"
+              min="1"
+              placeholder="Contre-proposition"
+              ref={counterBetAmountInputRef}
+              className="field flex-1"
+              disabled={!socketConnected || pendingAction}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const amount = Number(counterBetAmountInputRef.current?.value ?? 0);
+                if (Number.isInteger(amount) && amount >= 1) { counterBet(amount); setBetModalOpen(false); }
+              }}
+              className="btn btn-ghost shrink-0"
+            >
+              Relancer
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {result && !rematchWaiting && (
         <GameResultModal
