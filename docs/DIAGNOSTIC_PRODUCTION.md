@@ -138,6 +138,14 @@ cd /srv/thot/app
 npm run db:migrate:status
 ```
 
+Le client Prisma est généré dans `src/generated/prisma-client`, un dossier ignoré par Git. Après une mise à jour du schéma, `git pull` ne met donc pas ce client à jour. Générer le client avant le build :
+
+```bash
+npm run db:generate
+```
+
+Le script `build` lance également cette génération automatiquement.
+
 Après vérification d'une sauvegarde récente, appliquer les migrations en attente avant de redémarrer la nouvelle version :
 
 ```bash
