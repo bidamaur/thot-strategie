@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getSetting } from "@/lib/settings/service";
 
 /**
  * Score de session d'un affront : parties successives entre les deux mêmes
@@ -74,8 +75,23 @@ export async function getMatchSession(matchId: string, viewerId: string) {
   }
   games.reverse();
   const score = sessionScore(games, [current.playerWhiteId, current.playerBlackId]);
+  const cumulativeEnabled = await getSetting("match.cumulativeOpponentScore");
+  const [playerAId, playerBId] = [current.playerWhiteId, current.playerBlackId].sort();
+  const pairScore = cumulativeEnabled
+    ? await prisma.opponentScore.findUnique({
+        where: { playerAId_playerBId: { playerAId, playerBId } },
+        select: { playerAWins: true, playerBWins: true, draws: true, lastResetAt: true },
+      })
+    : null;
+  const playerIsA = playerAId === viewerId;
   return {
     ...score,
+    cumulativeScore: cumulativeEnabled ? {
+      wins: pairScore ? (playerIsA ? pairScore.playerAWins : pairScore.playerBWins) : 0,
+      losses: pairScore ? (playerIsA ? pairScore.playerBWins : pairScore.playerAWins) : 0,
+      draws: pairScore?.draws ?? 0,
+      lastResetAt: pairScore?.lastResetAt?.toISOString() ?? null,
+    } : null,
     players: players.map((p) => ({ id: p.id, username: p.username, wins: score.wins[p.id] ?? 0 })),
   };
 }

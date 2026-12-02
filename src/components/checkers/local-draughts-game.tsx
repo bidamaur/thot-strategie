@@ -21,7 +21,7 @@ import {
 } from "@/lib/engine/draughts";
 import { requestComputerMove } from "@/lib/game-ai-client";
 import { playPieceMoveSound, waitForOpponent } from "@/lib/game-feedback";
-import { planDraughtsMove, usePieceMotion } from "@/components/board/motion-plans";
+import { planDraughtsMove, shouldAnimateMove, usePieceMotion } from "@/components/board/motion-plans";
 import { PieceMotionLayer, prefersReducedMotion } from "@/components/board/piece-motion";
 import { animationMs } from "@/lib/board-prefs";
 import { getBoardPrefs, useBoardPrefs } from "@/lib/client/board-prefs-store";
@@ -33,6 +33,7 @@ import { useBoardTouchGuard } from "@/components/games/use-board-touch-guard";
 
 interface LocalDraughtsGameProps {
   initialDifficulty: Difficulty;
+  ownMoveAnimationsEnabled?: boolean;
   /** Niveau maximal accessible (offre gratuite : 3, Premium : 5). */
   maxLevel?: Difficulty;
   /** Partie offerte du jour contre le niveau 5 (une seule partie). */
@@ -50,8 +51,7 @@ interface LastMove {
   before: DraughtsPosition;
   after: DraughtsPosition;
   seq: number;
-  /** Coup posé au glisser : pas de trajet à rejouer. */
-  instant: boolean;
+  isOwnMove: boolean;
 }
 
 // Apparence des pions : identique sur le plateau et dans le calque d'animation.
@@ -103,6 +103,7 @@ function getPieceLabel(
 
 export function LocalDraughtsGame({
   initialDifficulty,
+  ownMoveAnimationsEnabled = false,
   maxLevel = 5,
   trial = false,
   initialVariant,
@@ -143,13 +144,13 @@ export function LocalDraughtsGame({
     }),
   );
 
-  const playMove = useCallback((move: DraughtsMove, instant = false) => {
+  const playMove = useCallback((move: DraughtsMove) => {
     const destination = moveDestination(move);
     if (!destination) return;
     const after = applyDraughtsMove(position, move);
     moveSeqRef.current += 1;
     setPosition(after);
-    setLastMove({ from: move.from, to: destination, move, before: position, after, seq: moveSeqRef.current, instant });
+    setLastMove({ from: move.from, to: destination, move, before: position, after, seq: moveSeqRef.current, isOwnMove: true });
     setHistory((previous) => [...previous, notation(move)]);
     playPieceMoveSound();
     setSelectedSquare(null);
@@ -165,7 +166,7 @@ export function LocalDraughtsGame({
           endsAt(candidate, to),
       );
       if (move) {
-        playMove(move, true);
+        playMove(move);
         return;
       }
 
@@ -206,7 +207,7 @@ export function LocalDraughtsGame({
         if (cancelled) return;
         moveSeqRef.current += 1;
         setPosition(nextPosition);
-        setLastMove({ from: move.from, to: destination, move, before: position, after: nextPosition, seq: moveSeqRef.current, instant: false });
+        setLastMove({ from: move.from, to: destination, move, before: position, after: nextPosition, seq: moveSeqRef.current, isOwnMove: false });
         setHistory((previous) => [...previous, notation(move)]);
         setEngineError("");
         // Un son par saut, au rythme de l'animation (comme auparavant).
@@ -272,7 +273,6 @@ export function LocalDraughtsGame({
       lastMove
         ? planDraughtsMove({
             id: `ia:${lastMove.seq}`,
-            instant: lastMove.instant,
             move: lastMove.move,
             before: lastMove.before,
             after: lastMove.after,
@@ -284,7 +284,14 @@ export function LocalDraughtsGame({
         : null,
     [lastMove, flipped, boardSize],
   );
-  const motion = usePieceMotion(motionCandidate, boardPrefs.animation !== "none" && !prefersReducedMotion());
+  const motion = usePieceMotion(
+    motionCandidate,
+    shouldAnimateMove({
+      isOwnMove: lastMove?.isOwnMove ?? false,
+      ownMoveAnimationsEnabled,
+      boardAnimationsEnabled: boardPrefs.animation !== "none" && !prefersReducedMotion(),
+    }),
+  );
   return (
     <main className="game-no-select relative min-h-screen overflow-hidden bg-canvas text-ink">
       <div className="pointer-events-none absolute -left-40 top-[-18rem] h-[38rem] w-[38rem] rounded-full bg-emerald-500/10 blur-[130px]" />

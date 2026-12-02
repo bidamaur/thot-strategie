@@ -1,5 +1,5 @@
 import { MatchMode, MatchStatus, type Prisma } from "@/generated/prisma-client";
-import { getPrivilegesForUserId } from "@/lib/premium/privileges";
+import { getPrivileges } from "@/lib/premium/privileges";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings/service";
 
@@ -95,10 +95,19 @@ export async function getQuotaStatus(userId: string, now = new Date()): Promise<
 
   if (!settings["freePlan.dailyGamesEnabled"]) return unlimited("disabled");
 
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } });
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      createdAt: true,
+      isAdmin: true,
+      isPremium: true,
+      premiumLevel: true,
+      premiumExpiresAt: true,
+    },
+  });
   if (!user) return unlimited("disabled");
-  const privileges = await getPrivilegesForUserId(userId);
-  if (privileges?.privileges.unlimitedGames) return unlimited("premium");
+  const privileges = await getPrivileges(user);
+  if (privileges.privileges.unlimitedGames) return unlimited("premium");
 
   const used = await prisma.match.count({ where: quotaMatchWhere(userId, startOfDay(now), settings["freePlan.countFriendChallenges"]) });
   const graceDays = settings["freePlan.newPlayerGraceDays"];

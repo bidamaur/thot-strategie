@@ -9,7 +9,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { TournamentConfigService } from "@/lib/tournament/config";
 import { getPrivileges, SCOPE_RANK } from "@/lib/premium/privileges";
-import { getSetting } from "@/lib/settings/service";
+import { arePaidTournamentsOpen } from "@/lib/economy/paid-tournament-gate";
 
 export class TournamentEligibilityError extends Error {
   constructor(
@@ -104,7 +104,7 @@ export class TournamentEligibilityEngine {
       TournamentConfigService.getMinPointsForCommunityTournament(),
       TournamentConfigService.getMaxPlayersPerTournament(),
       TournamentConfigService.getAllowedTournamentTypes(),
-      getSetting("money.tournamentsEnabled"),
+      arePaidTournamentsOpen(),
     ]);
     const maxScope = privileges.maxScope;
 
@@ -248,6 +248,13 @@ export class TournamentEligibilityEngine {
       throw new TournamentEligibilityError(
         "Ce tournoi n'est pas ouvert aux inscriptions.",
         "TOURNAMENT_NOT_OPEN",
+      );
+    }
+
+    if (tournament.isPaid && !(await arePaidTournamentsOpen())) {
+      throw new TournamentEligibilityError(
+        "Les inscriptions aux tournois payants sont fermées par l’administration.",
+        "INVALID_INPUT",
       );
     }
 

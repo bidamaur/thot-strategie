@@ -43,6 +43,7 @@ export function ActiveMatchBanner() {
   const [loadError, setLoadError] = useState(false);
   const [stopOpen, setStopOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const hasMatch = match !== null;
 
   useEffect(() => {
     // Dans la salle de jeu, inutile d'interroger le serveur : le ruban est masqué.
@@ -87,7 +88,10 @@ export function ActiveMatchBanner() {
     }
 
     void refreshMatch();
-    const refreshTimer = window.setInterval(() => void refreshMatch(), 5_000);
+    const refreshTimer = window.setInterval(
+      () => void refreshMatch(),
+      hasMatch ? 5_000 : 30_000,
+    );
     window.addEventListener("thot:auth-changed", handleAuthChange);
     document.addEventListener("visibilitychange", refreshMatch);
     return () => {
@@ -96,7 +100,7 @@ export function ActiveMatchBanner() {
       window.removeEventListener("thot:auth-changed", handleAuthChange);
       document.removeEventListener("visibilitychange", refreshMatch);
     };
-  }, [playing, refreshKey]);
+  }, [playing, refreshKey, hasMatch]);
 
   useEffect(() => {
     if (!match?.disconnectedAt || playing) return;

@@ -40,6 +40,7 @@ const ROWS: Row[] = [
   { group: "Jouer", label: "Classement ELO et matchmaking", render: () => yes(true) },
   { group: "Progresser", label: "Statistiques avancées", render: (p) => yes(p.advancedStats) },
   { group: "Progresser", label: "Historique des parties", render: (p) => (p.historyDays === 0 ? "Complet" : `${p.historyDays} jours`) },
+  { group: "Progresser", label: "Scores par adversaire et exports CSV/PDF", render: (p) => yes(p.advancedStats) },
   { group: "Progresser", label: "Thèmes de profil", render: (p) => yes(p.profileThemes) },
   { group: "Progresser", label: "Badge Premium", render: (p) => yes(p.badge) },
   { group: "Progresser", label: "Navigation sans publicité", render: (p) => yes(Boolean(p.adFree)) },
@@ -185,6 +186,7 @@ export function PremiumClient() {
               <ul className="mt-4 space-y-1.5 text-sm text-ink-soft">
                 <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-accent" />{p.unlimitedGames || dailyGames === null ? "Parties en ligne illimitées" : `${dailyGames} parties en ligne par jour`}</li>
                 <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-accent" />Historique {p.historyDays === 0 ? "complet" : `de ${p.historyDays} jours`}{p.advancedStats ? " et statistiques avancées" : ""}</li>
+                {p.advancedStats && <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-accent" />Scores par adversaire, historique détaillé et exports CSV/PDF</li>}
                 <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-accent" />{p.maxActiveTournaments} tournoi(s) organisé(s), jusqu’à {p.maxTournamentPlayers} joueurs</li>
                 <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-accent" />{p.clubCreate ? `Jusqu’à ${p.maxClubsOwned} club(s) de ${p.maxClubMembers} membres` : "Rejoindre des clubs"}</li>
                 {p.clubChampionships && <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-accent" />Rencontres interclubs</li>}
@@ -263,7 +265,7 @@ export function PremiumClient() {
           <li>Passer à un niveau supérieur remplace le niveau en cours à partir du jour de la validation du paiement.</li>
           <li>Le Premium ne donne <strong className="text-ink">aucun avantage de jeu</strong> : même matchmaking, même calcul ELO, mêmes règles et mêmes gains pour tous.</li>
           <li>Les points classiques, le classement ELO et les points argent restent strictement séparés : le Premium ne s’achète pas avec des points et n’en donne pas.</li>
-          <li>Hors du Cameroun, les paiements internationaux ouvriront prochainement : vous pouvez demander à être prévenu.</li>
+          <li>Hors du Cameroun, le paiement n’est pas encore disponible car aucun prestataire international n’est intégré. La date annoncée reste prévisionnelle ; la liste d’attente permet de demander une notification si elle est ouverte.</li>
         </ul>
       </section>
     </PageShell>

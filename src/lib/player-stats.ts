@@ -133,7 +133,7 @@ export async function myStats(userId: string) {
     take: 500,
     select: {
       id: true, gameType: true, draughtsVariant: true, mode: true, timeControlMinutes: true, createdAt: true,
-      winnerId: true, playerWhiteId: true, playerBlackId: true, movesHistory: true,
+      winnerId: true, playerWhiteId: true, playerBlackId: true, plyCount: true,
       playerWhite: OPPONENT, playerBlack: OPPONENT,
     },
   });
@@ -159,7 +159,7 @@ export async function myStats(userId: string) {
     }
     const month = m.createdAt.toISOString().slice(0, 7);
     months.set(month, (months.get(month) ?? 0) + 1);
-    plies += Array.isArray(m.movesHistory) ? m.movesHistory.length : 0;
+    plies += m.plyCount;
   }
   const [trend, bestWin] = await Promise.all([
     prisma.ratingHistory.findMany({

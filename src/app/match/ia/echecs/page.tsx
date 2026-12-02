@@ -3,6 +3,7 @@ import { AiLevelLocked, AiTrialGate } from "@/components/games/ai-level-gate";
 import { Suspense } from "react";
 import { decideAiPage } from "@/lib/ai-training/page-access";
 import { parseDifficulty, parseFirstPlayer } from "@/lib/engine/game-settings";
+import { getSetting } from "@/lib/settings/service";
 
 interface ChessGamePageProps {
   searchParams: Promise<{ difficulty?: string; first?: string }>;
@@ -36,9 +37,11 @@ async function ChessGame({ searchParams }: ChessGamePageProps) {
       </main>
     );
   }
+  const ownMoveAnimationsEnabled = await getSetting("match.ownMoveAnimationsEnabled");
   const game = (
     <LocalChessGame
       initialDifficulty={level}
+      ownMoveAnimationsEnabled={ownMoveAnimationsEnabled}
       firstPlayer={parseFirstPlayer(first)}
       maxLevel={decision.maxLevel}
       trial={decision.kind === "trial"}

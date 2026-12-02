@@ -16,11 +16,20 @@ describe("registre des paramètres", () => {
 
   it("garde le mode rémunéré désactivé par défaut", () => {
     expect(getSettingDefault("money.enabled")).toBe(false);
+    expect(getSettingDefault("money.tournamentsEnabled")).toBe(false);
     expect(getSettingDefault("money.requireVerification")).toBe(true);
   });
 
   it("garde la réintégration Survival désactivée par défaut", () => {
     expect(getSettingDefault("survival_bank_rebuy_enabled")).toBe(false);
+  });
+
+  it("active le cumul des scores par adversaire par défaut", () => {
+    expect(getSettingDefault("match.cumulativeOpponentScore")).toBe(true);
+  });
+
+  it("désactive l'animation des coups propres par défaut", () => {
+    expect(getSettingDefault("match.ownMoveAnimationsEnabled")).toBe(false);
   });
 
   it("refuse les valeurs hors bornes ou du mauvais type", () => {

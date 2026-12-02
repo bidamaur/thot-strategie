@@ -41,7 +41,7 @@ async function main() {
 
   // Bob a deux parties en cours : l'une jouée (défaite), l'autre à peine commencée (annulée).
   const played = await prisma.match.create({
-    data: { playerWhiteId: bob.id, playerBlackId: carol.id, gameType: "CHESS", mode: "CASUAL", status: MatchStatus.IN_PROGRESS, movesHistory: CHESS_OPENING },
+    data: { playerWhiteId: bob.id, playerBlackId: carol.id, gameType: "CHESS", mode: "CASUAL", status: MatchStatus.IN_PROGRESS, plyCount: CHESS_OPENING.length, movesHistory: CHESS_OPENING },
   });
   const fresh = await prisma.match.create({
     data: { playerWhiteId: dave.id, playerBlackId: bob.id, gameType: "CHESS", mode: "CASUAL", status: MatchStatus.IN_PROGRESS, movesHistory: [] },

@@ -4,6 +4,7 @@ import { LoaderCircle, Lock, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PremiumHint } from "@/components/premium/premium-hint";
+import { OpponentScores } from "@/components/player/opponent-scores";
 
 type Result = "WIN" | "LOSS" | "DRAW";
 interface Game {
@@ -77,7 +78,7 @@ function Sparkline({ points }: { points: number[] }) {
 }
 
 export function MyGames() {
-  const [tab, setTab] = useState<"history" | "stats">("history");
+  const [tab, setTab] = useState<"history" | "stats" | "opponents">("history");
   const [games, setGames] = useState<Game[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [meta, setMeta] = useState<{ historyDays: number; hiddenOlder: number } | null>(null);
@@ -122,10 +123,10 @@ export function MyGames() {
   return (
     <div className="space-y-4">
       <div role="tablist" className="flex gap-1 rounded-xl border border-line bg-surface p-1 text-sm sm:w-fit">
-        {(["history", "stats"] as const).map((id) => (
+        {(["history", "stats", "opponents"] as const).map((id) => (
           <button key={id} role="tab" aria-selected={tab === id} type="button" onClick={() => setTab(id)}
             className={`flex-1 rounded-lg px-4 py-2 sm:flex-none ${tab === id ? "bg-surface-3 text-ink" : "text-ink-muted hover:text-ink"}`}>
-            {id === "history" ? "Historique" : "Statistiques"}
+            {id === "history" ? "Historique" : id === "stats" ? "Statistiques" : "Adversaires"}
           </button>
         ))}
       </div>
@@ -178,6 +179,8 @@ export function MyGames() {
           )}
         </section>
       )}
+
+      {tab === "opponents" && <OpponentScores />}
 
       {tab === "stats" && !stats && <p className="flex items-center gap-2 text-xs text-ink-muted"><LoaderCircle size={14} className="animate-spin" /> Calcul de vos statistiques…</p>}
       {tab === "stats" && stats && (

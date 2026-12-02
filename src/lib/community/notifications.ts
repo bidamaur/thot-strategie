@@ -26,6 +26,8 @@ export const NOTIFICATION_TYPES = {
   MODERATION: "Décisions de modération",
   GAME_EXIT_REQUEST: "Demande de quitter ma partie en cours",
   GAME_EXIT_ANSWER: "Réponse à mes demandes de sortie de partie",
+  SCORE_RESET_REQUEST: "Demandes de remise à zéro des scores",
+  SCORE_RESET_ANSWER: "Réponses à mes demandes de remise à zéro des scores",
   PAYMENT: "Suivi de mes paiements et de mon abonnement Premium",
   PREMIUM_LAUNCH: "Ouverture des offres Premium (liste d’attente)",
   AI_TRIAL: "Partie offerte du jour contre l’IA niveau 5",

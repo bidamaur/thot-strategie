@@ -28,11 +28,11 @@ export async function resolveStaleTournamentMatches(isLive: (matchId: string) =>
       createdAt: { lt: cutoff },
       tournamentMatch: { tournament: { status: "IN_PROGRESS", type: { notIn: [...excluded] } } },
     },
-    select: { id: true, movesHistory: true },
+    select: { id: true, plyCount: true },
   });
   for (const g of opened) {
     if (isLive(g.id)) continue;
-    if (Array.isArray(g.movesHistory) && g.movesHistory.length > 0) continue;
+    if (g.plyCount > 0) continue;
     await abortMatch(g.id);
   }
 

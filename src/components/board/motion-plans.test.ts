@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
 import { applyDraughtsMove, getLegalDraughtsMoves, type DraughtsPiece, type DraughtsPosition } from "@/lib/engine/draughts";
-import { planChessMove, planDraughtsMove } from "./motion-plans";
+import { planChessMove, planDraughtsMove, shouldAnimateMove } from "./motion-plans";
 import { fractionOnSegment, planTiming } from "./piece-motion";
 
 /** Position internationale vide sur laquelle on pose quelques pièces. */
@@ -29,6 +29,29 @@ function planFor(position: DraughtsPosition, pick: (moves: ReturnType<typeof get
 }
 
 describe("animation : géométrie", () => {
+  it("désactive l'animation du joueur actif sans toucher à celle de son adversaire", () => {
+    expect(shouldAnimateMove({
+      isOwnMove: true,
+      ownMoveAnimationsEnabled: false,
+      boardAnimationsEnabled: true,
+    })).toBe(false);
+    expect(shouldAnimateMove({
+      isOwnMove: false,
+      ownMoveAnimationsEnabled: false,
+      boardAnimationsEnabled: true,
+    })).toBe(true);
+    expect(shouldAnimateMove({
+      isOwnMove: true,
+      ownMoveAnimationsEnabled: true,
+      boardAnimationsEnabled: true,
+    })).toBe(true);
+    expect(shouldAnimateMove({
+      isOwnMove: false,
+      ownMoveAnimationsEnabled: true,
+      boardAnimationsEnabled: false,
+    })).toBe(false);
+  });
+
   it("situe la pièce sautée sur l'étape parcourue", () => {
     expect(fractionOnSegment({ r: 6, c: 1 }, { r: 4, c: 3 }, { r: 5, c: 2 })).toBeCloseTo(0.5);
     expect(fractionOnSegment({ r: 6, c: 1 }, { r: 4, c: 3 }, { r: 5, c: 0 })).toBeNull();

@@ -17,6 +17,18 @@ export interface PlannedMotion {
   promotionKey: string | null;
 }
 
+export function shouldAnimateMove({
+  isOwnMove,
+  ownMoveAnimationsEnabled,
+  boardAnimationsEnabled,
+}: {
+  isOwnMove: boolean;
+  ownMoveAnimationsEnabled: boolean;
+  boardAnimationsEnabled: boolean;
+}): boolean {
+  return boardAnimationsEnabled && (!isOwnMove || ownMoveAnimationsEnabled);
+}
+
 /** Dames : translation directe départ→arrivée (style échecs), prises qui disparaissent à leur position, promotion. */
 export function planDraughtsMove(input: {
   id: string;
@@ -124,6 +136,6 @@ export function usePieceMotion(candidate: PlannedMotion | null, enabled: boolean
     finish,
     isHidden: (key: string) => !!active && active.hide.includes(key),
     /** Promotion du dernier coup, signalée une fois la pièce posée. */
-    promotionKey: active ? null : candidate?.promotionKey ?? null,
+    promotionKey: active || !enabled ? null : candidate?.promotionKey ?? null,
   };
 }

@@ -1,12 +1,10 @@
 import { MatchStatus } from "@/generated/prisma-client";
 import { getRequestUser } from "@/lib/auth/session";
 import {
-  closeExpiredTimedTournaments,
   getArenaStandings,
   getGroupStandings,
   getTournamentStandings,
   isStandingsFormat,
-  reconcileTournamentGames,
 } from "@/lib/economy/tournaments";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
@@ -19,10 +17,6 @@ export async function GET(request: Request, { params }: RouteContext) {
   const { tournamentId } = await params;
   const currentUser = await getRequestUser(request);
   try {
-    // Reprise après incident : reporte les parties terminées non encore comptées.
-    await reconcileTournamentGames(tournamentId);
-    await closeExpiredTimedTournaments();
-
     const tournament = await prisma.tournament.findUnique({
       where: { id: tournamentId },
       include: {

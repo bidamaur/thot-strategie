@@ -13,12 +13,12 @@ async function assertBettingOpen(
 ): Promise<void> {
   const match = await transaction.match.findUnique({
     where: { id: matchId },
-    select: { status: true, movesHistory: true },
+    select: { status: true, plyCount: true },
   });
   if (
-    match?.status !== "IN_PROGRESS" ||
-    !Array.isArray(match.movesHistory) ||
-    match.movesHistory.length > 0
+    !match ||
+    match.status !== "IN_PROGRESS" ||
+    match.plyCount !== 0
   ) {
     throw new Error("BET_NOT_OPEN");
   }
@@ -59,9 +59,14 @@ export async function POST(
   try {
     const match = await prisma.match.findUnique({
       where: { id: matchId },
-      include: {
-        playerWhite: { select: { id: true, pointsFree: true } },
-        playerBlack: { select: { id: true, pointsFree: true } },
+      select: {
+        mode: true,
+        playerWhiteId: true,
+        playerBlackId: true,
+        status: true,
+        plyCount: true,
+        playerWhite: { select: { pointsFree: true } },
+        playerBlack: { select: { pointsFree: true } },
         gameBet: true,
       },
     });
@@ -109,10 +114,7 @@ export async function POST(
 
     // --- PROPOSE ---
     if (action === "propose") {
-      if (
-        !Array.isArray(match.movesHistory) ||
-        match.movesHistory.length > 0
-      ) {
+      if (match.plyCount !== 0) {
         return NextResponse.json(
           { error: "La mise ne peut être proposée qu'avant le premier coup." },
           { status: 400 },

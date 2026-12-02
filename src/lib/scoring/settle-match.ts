@@ -96,6 +96,7 @@ async function loadPointsRules() {
     "points.classic.casualAwards",
     "points.classic.ratedAwards",
     "points.classic.dailyGainCap",
+    "match.cumulativeOpponentScore",
     "money.commissionPercent",
     "money.affectsRating",
   ] as const);
@@ -503,6 +504,33 @@ function settleInTransaction(
           settledAt: new Date(),
         },
       });
+
+      if (rules["match.cumulativeOpponentScore"] && whiteId !== blackId) {
+        const [playerAId, playerBId] = [whiteId, blackId].sort();
+        const playerAWon = input.winnerId === playerAId;
+        const playerBWon = input.winnerId === playerBId;
+        const increments = {
+          playerAWins: playerAWon ? 1 : 0,
+          playerBWins: playerBWon ? 1 : 0,
+          draws: isDraw ? 1 : 0,
+        };
+        const lastPlayedAt = new Date();
+        await tx.opponentScore.upsert({
+          where: { playerAId_playerBId: { playerAId, playerBId } },
+          create: {
+            playerAId,
+            playerBId,
+            ...increments,
+            lastPlayedAt,
+          },
+          update: {
+            playerAWins: { increment: increments.playerAWins },
+            playerBWins: { increment: increments.playerBWins },
+            draws: { increment: increments.draws },
+            lastPlayedAt,
+          },
+        });
+      }
 
       const balances = await tx.user.findMany({
         where: { id: { in: [whiteId, blackId] } },

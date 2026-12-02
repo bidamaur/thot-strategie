@@ -51,7 +51,7 @@ export async function listActiveGames(userId: string) {
         gameType: true,
         mode: true,
         stakeAmount: true,
-        movesHistory: true,
+        plyCount: true,
         tournamentMatchId: true,
         clubMatchBoard: { select: { id: true } },
         createdAt: true,
@@ -64,7 +64,7 @@ export async function listActiveGames(userId: string) {
   ]);
   const threshold = settings["match.abortMovesThreshold"];
   return rows.map((row) => {
-    const moves = Array.isArray(row.movesHistory) ? row.movesHistory.length : 0;
+    const moves = row.plyCount;
     const consequence: "none" | "loss" = moves < threshold ? "none" : "loss";
     return {
       matchId: row.id,

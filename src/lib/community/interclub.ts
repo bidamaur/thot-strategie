@@ -450,8 +450,8 @@ export async function interclubStandings(limit = 50) {
 export async function staleInterclubMatchIds(olderThanMinutes = 10): Promise<string[]> {
   const rows = await prisma.clubMatchBoard.findMany({
     where: { result: null, match: { status: MatchStatus.IN_PROGRESS, createdAt: { lt: new Date(Date.now() - olderThanMinutes * 60_000) } } },
-    select: { matchId: true, match: { select: { movesHistory: true } } },
+    select: { matchId: true, match: { select: { plyCount: true } } },
     take: 100,
   });
-  return rows.filter((r) => r.matchId && Array.isArray(r.match?.movesHistory) && r.match.movesHistory.length === 0).map((r) => r.matchId!);
+  return rows.filter((r) => r.matchId && r.match?.plyCount === 0).map((r) => r.matchId!);
 }

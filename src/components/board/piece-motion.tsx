@@ -102,20 +102,26 @@ export function PieceMotionLayer({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const onDoneRef = useRef(onDone);
+  const planRef = useRef(plan);
 
   useLayoutEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
 
   useLayoutEffect(() => {
+    planRef.current = plan;
+  }, [plan]);
+
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    const currentPlan = planRef.current;
     const animations: Animation[] = [];
-    const { travel, captureStarts } = planTiming(plan, stepMs);
+    const { travel, captureStarts } = planTiming(currentPlan, stepMs);
     const lift = style === "lift" ? { y: -7, s: 1.06, shadow: 0.55 } : { y: -3, s: 1.025, shadow: 0.4 };
 
-    if (!plan.instant) {
-      for (const mover of plan.movers) {
+    if (!currentPlan.instant) {
+      for (const mover of currentPlan.movers) {
         const ghost = root.querySelector<HTMLElement>(`[data-mover="${mover.key}"]`);
         const body = ghost?.querySelector<HTMLElement>("[data-body]");
         const shadow = ghost?.querySelector<HTMLElement>("[data-shadow]");
@@ -167,7 +173,7 @@ export function PieceMotionLayer({
     }
 
     // Prises : la pièce capturée est soulevée puis emportée (comme à la main).
-    plan.captures.forEach((capture, i) => {
+    currentPlan.captures.forEach((capture, i) => {
       const ghost = root.querySelector<HTMLElement>(`[data-capture="${capture.key}"]`);
       if (!ghost) return;
       animations.push(
@@ -185,7 +191,7 @@ export function PieceMotionLayer({
     let cancelled = false;
     void Promise.all(animations.map((a) => a.finished))
       .then(() => {
-        if (!cancelled) onDoneRef.current(plan.id);
+        if (!cancelled) onDoneRef.current(currentPlan.id);
       })
       .catch(() => {
         // animation annulée par un nouveau coup : le plan suivant prend le relais
@@ -196,7 +202,7 @@ export function PieceMotionLayer({
       cancelled = true;
       for (const animation of animations) animation.cancel();
     };
-  }, [plan, size, stepMs, style]);
+  }, [plan.id, size, stepMs, style]);
 
   const box = (cell: Cell) => ({
     left: percent(cell.c / size),

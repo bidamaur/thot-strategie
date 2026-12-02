@@ -4,6 +4,7 @@ import { CountryPaymentNotice, CountrySelect } from "@/components/ui/country";
 import { HomeRankings } from "./home-rankings";
 import { AdSlot } from "@/components/ads/ad-slot";
 import { EngagementPanel } from "@/components/dashboard/engagement-panel";
+import { LiveMatches } from "@/components/match/live-matches";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -775,6 +776,8 @@ export function DashboardClient() {
             </div>
           </div>
         </section>
+
+        <LiveMatches />
 
         {profile && <EngagementPanel />}
 

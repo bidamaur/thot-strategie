@@ -55,6 +55,7 @@ async function game(white: string, black: string, moves = 0) {
       gameType: "CHECKERS",
       mode: "CASUAL",
       status: MatchStatus.IN_PROGRESS,
+      plyCount: moves,
       movesHistory: Array.from({ length: moves }, (_, i) => ({ ply: i })),
     },
   });

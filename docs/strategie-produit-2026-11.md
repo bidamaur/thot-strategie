@@ -1,6 +1,6 @@
-# Thot Stratégie — Audit produit, offre Gratuit / Premium et évolutions (novembre 2026)
+# Thot Stratégie — Offre produit et lancement commercial (mise à jour décembre 2026)
 
-Ce document accompagne les évolutions livrées sur la branche `feat/platform-optimization` : application installable (PWA), quota gratuit paramétrable, objectifs, sollicitations encadrées, historique et statistiques, mesure d'audience, page Premium et navigation mobile.
+Ce document consolide le positionnement produit, l'offre Gratuit / Premium et la trajectoire commerciale de Thot Stratégie. Il distingue les fonctionnalités présentes dans le projet des hypothèses qui doivent être validées sur le marché camerounais avant d'engager des dépenses ou d'annoncer une rentabilité.
 
 ---
 
@@ -72,6 +72,9 @@ Ce document accompagne les évolutions livrées sur la branche `feat/platform-op
 - Objectifs et séries.
 - Statistiques comme argument Premium naturel.
 - Interclubs et organisation comme Premium « organisateur ».
+- Annuaire de joueurs et demandes d'amitié pour transformer la découverte en relations récurrentes.
+- Parties publiques en lecture seule et soutien des joueurs : une porte d'entrée sans compte, sans rendre le jeu payant.
+- Historique des scores entre adversaires : score de session accessible, cumul paramétrable et historique détaillé / export réservé au privilège Premium prévu.
 
 ---
 
@@ -92,7 +95,9 @@ Légende des colonnes :
 | Historique des parties | 30 jours (les anciennes sont conservées) | 180 j / 365 j / complet selon le niveau | Moyenne | Faible | Moyen | Confort ; rien n'est supprimé. |
 | Statistiques essentielles (V/N/D, % victoires, classements) | Oui | Oui | Haute | Faible | Moyen | Indispensables pour progresser. |
 | Statistiques avancées (courbe ELO, couleur, cadence, mode, adversaires, meilleure victoire, activité) | Non | Dès Bronze | Haute pour les réguliers | Faible | Moyen | Outil d'analyse ; aucun effet sur le jeu. |
-| Amis, discussions, défis, salons publics, notifications | Oui | Oui | Très haute | Faible | Très fort | Socle social : ne jamais limiter. |
+| Amis, annuaire, demandes, discussions, défis, salons publics, notifications | Oui | Oui | Très haute | Faible | Très fort | Socle social : ne jamais limiter. |
+| Parties en cours en spectateur, plateau en lecture seule, compteurs de soutien | Oui, y compris sans compte pour regarder | Oui | Haute pour l'acquisition | Moyen | Fort | L'accès au jeu reste réservé aux joueurs ; le spectateur ne peut ni jouer ni discuter. |
+| Score de session entre adversaires | Oui | Oui | Moyenne | Faible | Moyen | Le cumul est administrable ; l'historique détaillé et ses exports sont liés au privilège `advancedStats`. |
 | Salons privés | Non | 1 à 10 selon le niveau | Moyenne | Faible | Moyen | Animation de communauté. |
 | Organiser des tournois (formats avancés, privés, portée, capacité) | Survival, portée ville, 16 joueurs | Progressif par niveau | Haute pour les organisateurs | Moyen | Fort | Valeur d'organisation. |
 | Créer un club | Selon les points (paramétrable) | 1 à 5 clubs | Haute | Faible | Fort | — |
@@ -243,10 +248,98 @@ Toutes les règles sont dans Administration › Paramètres › **Offre gratuite
 
 ## 9. Limites et prochaines étapes recommandées
 
-1. **Paiement réel** : à brancher (Mobile Money / carte). D'ici là, le Premium est affiché « bientôt disponible ».
-2. **Vérification sur appareils réels** : installation Android / iOS / ordinateur et affichage mobile n'ont pas été vérifiés dans un navigateur, seulement par build, tests automatiques et requêtes HTTP.
-3. **Badges** : les badges calculés existants sont conservés. Il n'y a pas de nouvelle famille de badges ni de notification « nouveau badge ».
-4. **Rappels de tournoi** et **notifications push** : non livrés. Les notifications internes existantes restent configurables par chaque joueur.
-5. **Édition des campagnes et objectifs** : elle se fait en JSON validé dans les paramètres, pas encore avec un éditeur visuel.
-6. **Identité visuelle** : la charte existante (ardoise et sauge, Geist) est cohérente et a été conservée ; seule l'icône de l'application a été créée. Une refonte graphique n'était pas justifiée.
-7. **Quota** : à activer après avoir consulté le tableau de bord. Commencer à 15 parties par jour, puis mesurer la conversion et le retour à 7 jours avant de descendre.
+1. **Paiements camerounais** : un parcours déclaratif Orange Money / MTN Mobile Money et une validation par un administrateur existent. Ce n'est pas une intégration opérateur automatique : tester tout le cycle sur un environnement contrôlé, organiser la vérification quotidienne et préciser le délai de traitement avant d'ouvrir les ventes. Les paiements internationaux restent désactivés par défaut.
+2. **Tarifs** : les valeurs par défaut actuelles sont 2 000, 5 000, 10 000, 20 000 et 50 000 FCFA pour 30 jours, et sont administrables. Elles ne démontrent pas la disposition à payer. Le prix indicatif de 500 à 2 000 FCFA du projet commercial doit être traité comme une hypothèse de test, pas comme une modification déjà appliquée.
+3. **Tournois payants et points argent** : les modèles et parcours financiers ne valent pas autorisation réglementaire. Le mode général et les tournois payants restent désactivés par défaut ; ne pas vendre de droit d'entrée avec redistribution ni activer les mises avant validation juridique et comptable au Cameroun.
+4. **Clubs et sponsors** : les fonctions de clubs, d'interclubs, de tournois et d'espaces publicitaires sont des supports possibles d'offres, pas la preuve qu'une facturation B2B, une gestion de sponsor ou un revenu publicitaire sont déjà opérationnels.
+5. **Capacité** : ne pas annoncer une capacité de 150 connexions simultanées sur la seule base du VPS ou du fonctionnement local. Mesurer les parties, spectateurs, messages et requêtes PostgreSQL sous charge avant d'augmenter l'audience ou d'acheter de la publicité.
+6. **Vérification sur appareils réels** : installation Android / iOS / ordinateur et affichage mobile doivent être validés sur des appareils et réseaux représentatifs du public visé.
+7. **Badges** : les badges calculés existants sont conservés. Il n'y a pas de nouvelle famille de badges ni de notification « nouveau badge ».
+8. **Rappels de tournoi** et **notifications push** : non livrés. Les notifications internes existantes restent configurables par chaque joueur.
+9. **Édition des campagnes et objectifs** : elle se fait en JSON validé dans les paramètres, pas encore avec un éditeur visuel.
+10. **Identité visuelle** : la charte existante (ardoise et sauge, Geist) est cohérente et a été conservée ; une refonte graphique n'est pas prioritaire pour le lancement.
+11. **Quota** : à activer uniquement après observation du tableau de bord et validation de la valeur proposée. Ne pas réduire l'offre gratuite avant d'avoir mesuré la rétention et les réactions au prix.
+
+---
+
+## 10. Stratégie commerciale — Cameroun d'abord
+
+### 10.1 Positionnement et parcours de revenus
+
+La promesse commerciale doit rester simple : **jouer gratuitement, progresser et trouver une communauté ; payer pour approfondir l'analyse ou organiser des compétitions.** L'équité du classement, la sécurité du compte et les fonctions sociales essentielles ne sont pas des leviers de péage.
+
+Le parcours recommandé est :
+
+1. **Découverte** : parties publiques en spectateur, classements, contenus de clubs et tournois gratuits.
+2. **Activation** : inscription légère, première partie, ajout d'un ami et invitation à un tournoi gratuit.
+3. **Rétention** : revanche, historique, objectifs, classements et événements réguliers organisés avec des clubs.
+4. **Conversion** : offre Premium concrète au moment d'un besoin d'analyse ou d'organisation ; paiement Mobile Money déclaré puis vérifié.
+5. **Développement** : partenariats de clubs et sponsors après preuve d'audience et de récurrence.
+
+Le lancement doit viser d'abord les joueurs et organisateurs au Cameroun, avec une expérience adaptée aux réseaux mobiles et à Orange Money / MTN Mobile Money. L'expansion internationale attend l'activation d'un moyen de paiement conforme dans le pays concerné, l'assistance correspondante et la vérification des obligations locales.
+
+### 10.2 Priorité des revenus
+
+| Priorité | Offre | État vérifié / hypothèse | Décision commerciale |
+|---|---|---|---|
+| 1 | Premium joueur et organisateur | Niveaux, prix, durées et privilèges configurables ; déclaration Mobile Money et validation administrative présentes. | Lancer un pilote limité ; mesurer intérêt, conversion, délai de validation, rejets et renouvellement manuel avant toute campagne payante. |
+| 2 | Partenariats clubs / associations | Clubs, membres et interclubs existent ; aucun tarif annuel B2B ni parcours de facturation propre à chaque club n'est établi par les fonctions Premium. | Proposer quelques pilotes avec convention et suivi manuel ; ne pas présenter une offre SaaS automatisée comme déjà disponible. |
+| 3 | Tournois sponsorisés | Les tournois et les emplacements publicitaires existent ; la prospection, les contrats et le reporting sponsorisé restent à structurer. | Vendre d'abord une opération ponctuelle avec livrables et visibilité définis, sans inclure de revenu sponsor dans le budget prévisionnel avant signature. |
+| 4 | Publicité | Un composant AdSense configurable existe ; le revenu dépend de l'activation, de l'éligibilité, du trafic et des règles du fournisseur. | Revenu complémentaire seulement ; ne pas le compter pour financer les charges fixes au lancement. Vérifier confidentialité et consentement. |
+| Hors prévision | Tournois payants, mises et redistribution | Le projet contient des champs et parcours financiers, mais cela ne valide ni la légalité ni la rentabilité de cette activité. | Garder désactivé jusqu'à avis juridique/comptable écrit et validation des flux, remboursements et responsabilités. |
+
+### 10.3 Offre et prix à valider
+
+Les valeurs par défaut du code sont **Bronze 2 000, Argent 5 000, Or 10 000, Platine 20 000 et Diamant 50 000 FCFA pour 30 jours**. Le paramètre `premium.tiers` permet à l'administration de les changer ; les valeurs réellement publiées doivent être vérifiées dans l'environnement de production avant communication.
+
+La grille indicative de 500 / 1 000 / 2 000 FCFA mentionnée pour le lancement est plus accessible, mais elle n'est pas la grille par défaut actuelle. Recommandations :
+
+- ne pas lancer simultanément cinq offres difficiles à expliquer ; mettre en avant une formule joueur avec bénéfices immédiatement compréhensibles ;
+- tester la disposition à payer sur un groupe pilote avant de modifier les tarifs globaux ;
+- réserver les niveaux plus chers aux avantages d'organisation réellement utiles (capacité, portée, formats, personnalisation et accompagnement), plutôt qu'à des avantages de jeu ;
+- afficher clairement le prix, les 30 jours, l'absence de renouvellement automatique, le processus de validation manuelle et les conditions de remboursement ;
+- conserver un accès gratuit satisfaisant et ne pas inclure les revenus des mises ou des inscriptions payantes dans les prévisions Premium.
+
+Les prix et taux de conversion restent des **hypothèses** tant qu'ils ne sont pas confirmés par des paiements effectivement reçus et par le renouvellement des abonnements.
+
+### 10.4 Seuil de couverture du serveur — scénario minimal
+
+À partir de l'hypothèse fournie de **70 000 FCFA par an pour le VPS uniquement**, le coût serveur équivaut à environ **5 834 FCFA par mois**. Il faudrait donc, avant frais de paiement et autres dépenses, environ :
+
+- **6 abonnés** à un panier moyen hypothétique de 1 000 FCFA par mois ;
+- **3 abonnés** au tarif Bronze par défaut de 2 000 FCFA par mois.
+
+Cette couverture ne signifie pas que l'activité est rentable : elle exclut notamment le domaine, les commissions Mobile Money, les taxes, le support, le juridique, le marketing, le temps de maintenance et toute hausse d'infrastructure.
+
+| Scénario fourni | Abonnés | Panier mensuel moyen supposé | CA Premium mensuel brut | CA annuel brut | Reste après le VPS seul |
+|---|---:|---:|---:|---:|---:|
+| Prudent | 10 | 1 000 FCFA | 10 000 FCFA | 120 000 FCFA | 50 000 FCFA |
+| Intermédiaire | 30 | 1 000 FCFA | 30 000 FCFA | 360 000 FCFA | 290 000 FCFA |
+| Ambitieux | 80 | 1 000 FCFA | 80 000 FCFA | 960 000 FCFA | 890 000 FCFA |
+
+Le « reste après le VPS seul » est **avant toutes les autres charges et tous frais de paiement** : ce n'est ni la marge nette ni le bénéfice. Les revenus de sponsoring, clubs et tournois sont exclus, car ils ne sont pas garantis. L'exemple de tournoi (30 × 500 FCFA, commission hypothétique de 10 %, soit 1 500 FCFA) est un chiffre d'affaires potentiel par événement, pas un revenu validé de la plateforme.
+
+### 10.5 Lancement progressif et critères de passage
+
+**Étape A — Préparation opérationnelle**
+- Faire une revue indépendante des autorisations, paiements, journaux d'audit, sauvegardes et procédure de restauration.
+- Réaliser des paiements tests de bout en bout : déclaration, référence, validation, activation, rejet, notification et traitement d'un doublon.
+- Définir qui vérifie les paiements, sous quel délai, comment répondre au joueur et comment traiter une erreur ou un remboursement.
+- Tester la charge avec des profils réels (joueurs, spectateurs, tournois, chat) et fixer la limite de lancement à partir des mesures, avec une marge de sécurité.
+- Faire valider les CGU, confidentialité, conditions Premium, remboursements, fiscalité et toute activité assimilable à un jeu d'argent par des professionnels compétents au Cameroun.
+
+**Étape B — Pilote communautaire**
+- Inviter des clubs, associations et groupes de joueurs ; privilégier les tournois gratuits et les défis.
+- Suivre activation après inscription, parties terminées, retours à 7 et 30 jours, invitations d'amis, erreurs et disponibilité.
+- Tester la compréhension de l'offre Premium et recueillir les objections avant d'acheter du trafic.
+
+**Étape C — Monétisation contrôlée**
+- Ouvrir les offres Premium camerounaises lorsque le parcours manuel et le support sont fiables.
+- Mesurer conversion, revenu encaissé, frais, délai de traitement, taux de rejet et renouvellement ; ne pas confondre déclarations de paiement et recettes reçues.
+- N'ouvrir une offre de club ou de sponsor qu'avec un périmètre, un prix, des livrables et un responsable identifiés.
+
+**Étape D — Expansion**
+- Ajouter un pays uniquement après validation des paiements, du cadre juridique, de l'assistance et des conditions commerciales locales.
+- Augmenter la capacité ou les dépenses marketing seulement après des tests de charge et une rétention observée suffisants.
+
+Les seuils chiffrés de conversion, rétention, disponibilité et capacité doivent être fixés après la mesure d'une cohorte pilote. Ils ne doivent pas être inventés pour justifier une ouverture commerciale.

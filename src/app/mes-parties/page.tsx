@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Mes parties" };
 export default function MyGamesPage() {
   return (
     <PageShell>
-      <PageHeader eyebrow="Progression" title="Mes parties" description="Votre historique, vos résultats et votre évolution." />
+      <PageHeader eyebrow="Progression" title="Mes parties" description="Votre historique, vos résultats, vos scores par adversaire et votre évolution." />
       <MyGames />
     </PageShell>
   );

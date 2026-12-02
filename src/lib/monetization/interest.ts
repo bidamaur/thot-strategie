@@ -3,8 +3,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/community/notifications";
 import { decodeFromDb, encodeBounded } from "@/lib/community/text";
 import { prisma } from "@/lib/prisma";
-import { getSettings } from "@/lib/settings/service";
-import { fillDate, INTEREST_FEATURES, launchLabel, paymentCountryCode, type InterestFeature } from "./rules";
+import { INTEREST_FEATURES, paymentCountryCode, type InterestFeature } from "./rules";
 
 /**
  * Intérêts commerciaux : une ligne par joueur × fonctionnalité × niveau,
@@ -127,7 +126,6 @@ export async function interestStats(filters: InterestFilters) {
  * lancement. Ne touche à aucun paiement ni abonnement.
  */
 export async function notifyWaitlist(adminId: string, now = new Date()) {
-  const s = await getSettings(["payments.internationalLaunchDate"] as const);
   const rows = await prisma.premiumInterest.findMany({ where: { waitlist: true, notifiedAt: null }, select: { userId: true } });
   const userIds = [...new Set(rows.map((r) => r.userId))];
   if (userIds.length === 0) return { notified: 0 };
@@ -136,7 +134,7 @@ export async function notifyWaitlist(adminId: string, now = new Date()) {
       userId,
       type: "PREMIUM_LAUNCH" as const,
       title: "Les offres Premium sont ouvertes",
-      body: fillDate("Vous avez demandé à être prévenu : les offres Premium sont disponibles ({DATE}).", launchLabel(s["payments.internationalLaunchDate"])),
+      body: "Vous avez demandé à être prévenu : les offres Premium sont maintenant ouvertes.",
       link: "/premium",
     })),
   );

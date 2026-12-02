@@ -46,6 +46,14 @@ export function invalidateSettingsCache(): void {
   cacheLoadedAt = 0;
 }
 
+function broadcastPieceAnimationSetting(key: string, value: unknown): void {
+  if (key !== "match.ownMoveAnimationsEnabled" || typeof value !== "boolean") return;
+  const runtime = globalThis as typeof globalThis & {
+    __thotBroadcastPieceAnimationSetting?: (enabled: boolean) => void;
+  };
+  runtime.__thotBroadcastPieceAnimationSetting?.(value);
+}
+
 function coerce<K extends SettingKey>(key: K, raw: unknown): SettingValue<K> {
   if (raw === undefined || raw === null) return getSettingDefault(key);
   const checked = validateSettingValue(key, raw);
@@ -127,6 +135,12 @@ export async function updateSetting(
         updatedById: actorId,
       },
     });
+    if (key === "match.cumulativeOpponentScore" && checked.value === false) {
+      await tx.opponentScore.updateMany({
+        where: { resetRequestedById: { not: null } },
+        data: { resetRequestedById: null, resetRequestedAt: null },
+      });
+    }
     await writeAuditLog(tx, {
       actorId,
       action: "SETTING_UPDATED",
@@ -137,6 +151,7 @@ export async function updateSetting(
     });
   });
   invalidateSettingsCache();
+  broadcastPieceAnimationSetting(key, checked.value);
   return checked.value;
 }
 
@@ -157,4 +172,5 @@ export async function resetSetting(key: string, actorId: string): Promise<void> 
     });
   });
   invalidateSettingsCache();
+  broadcastPieceAnimationSetting(key, def.default);
 }

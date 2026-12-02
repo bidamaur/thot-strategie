@@ -7,7 +7,7 @@ import { InviteFriendsDialog } from "@/components/community/dialogs";
 import { busyPlayersFrom, PlayerBusyPanel, type BusyPlayer } from "@/components/match/player-busy-panel";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, PageShell } from "@/components/ui/page-header";
 
 interface PlayerRef {
@@ -105,26 +105,36 @@ export function TournamentDetailClient({ tournamentId }: { tournamentId: string 
   const [notice, setNotice] = useState("");
   const [blocked, setBlocked] = useState<{ match: TournamentMatchRow; players: BusyPlayer[] } | null>(null);
   const [inviting, setInviting] = useState(false);
+  const loadInProgress = useRef(false);
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/tournaments/${encodeURIComponent(tournamentId)}`, { cache: "no-store" });
-    const json = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      setError(json.error ?? "Tournoi introuvable.");
-      return;
+    if (loadInProgress.current) return;
+    loadInProgress.current = true;
+    try {
+      const response = await fetch(`/api/tournaments/${encodeURIComponent(tournamentId)}`, { cache: "no-store" });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json.error ?? "Tournoi introuvable.");
+        return;
+      }
+      setError("");
+      setData(json);
+    } finally {
+      loadInProgress.current = false;
     }
-    setError("");
-    setData(json);
   }, [tournamentId]);
 
   useEffect(() => {
     void load();
-    // Actualisation douce : les résultats des parties en ligne arrivent côté serveur.
+  }, [load]);
+
+  const arenaWaiting = data?.arenaWaiting ?? false;
+  useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void load();
-    }, 15_000);
+    }, arenaWaiting ? 5_000 : 30_000);
     return () => window.clearInterval(timer);
-  }, [load]);
+  }, [arenaWaiting, load]);
 
   // Sections : étape (groupes, tableau des vainqueurs/perdants…), groupe et ronde.
   const rounds = useMemo(() => {
@@ -158,12 +168,6 @@ export function TournamentDetailClient({ tournamentId }: { tournamentId: string 
     return list;
   }, [data]);
 
-  // Arena : en recherche, on vérifie régulièrement si un adversaire a été trouvé.
-  useEffect(() => {
-    if (!data?.arenaWaiting) return;
-    const timer = window.setInterval(() => void load(), 3_000);
-    return () => window.clearInterval(timer);
-  }, [data?.arenaWaiting, load]);
   useEffect(() => {
     if (data?.format !== "ARENA" || !data.viewer) return;
     const live = data.tournament.bracketMatches.find(

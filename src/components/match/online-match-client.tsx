@@ -9,6 +9,7 @@ import {
   Coins,
   Crown,
   Flag,
+  Heart,
   Handshake,
   History,
   LoaderCircle,
@@ -31,7 +32,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { io, type Socket } from "socket.io-client";
 import { BoardSettings } from "@/components/board/board-settings";
-import { planChessMove, planDraughtsMove, usePieceMotion, type PlannedMotion } from "@/components/board/motion-plans";
+import { planChessMove, planDraughtsMove, shouldAnimateMove, usePieceMotion, type PlannedMotion } from "@/components/board/motion-plans";
 import { PieceMotionLayer, prefersReducedMotion } from "@/components/board/piece-motion";
 import { Modal } from "@/components/community/shared";
 import { GameResultModal } from "@/components/games/game-result-modal";
@@ -72,6 +73,7 @@ import type {
 
 type OnlineSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 type PlayerColor = "w" | "b";
+const EMPTY_ONLINE_MOVES: OnlinePly[] = [];
 
 interface MatchState {
   matchId: string;
@@ -82,6 +84,7 @@ interface MatchState {
   opponentAvatar: string | null;
   draughtsVariant: "ENGLISH" | "INTERNATIONAL" | null;
   moves: OnlinePly[];
+  ownMoveAnimationEnabled: boolean;
   status: "IN_PROGRESS" | "FINISHED" | "ABANDONED" | "ABORTED";
   winnerId: string | null;
   scoreDelta: number | null;
@@ -121,6 +124,22 @@ interface MatchState {
 
 interface OnlineMatchClientProps {
   matchId: string;
+}
+
+interface OptimisticMove {
+  matchId: string;
+  moveId: string;
+  ply: number;
+  move: OnlinePly;
+  animate: boolean;
+}
+
+interface LastMoveMotion {
+  matchId: string;
+  moveId: string;
+  playerId: string;
+  ply: number;
+  animate: boolean;
 }
 
 const CHESS_PIECES: Record<PlayerColor, Record<PieceSymbol, string>> = {
@@ -184,6 +203,7 @@ function replayDraughts(
 export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const router = useRouter();
   const [match, setMatch] = useState<MatchState | null>(null);
+  const [supporterCounts, setSupporterCounts] = useState({ white: 0, black: 0 });
   const [socketConnected, setSocketConnected] = useState(false);
   const [error, setError] = useState("");
   const [networkNotice, setNetworkNotice] = useState("");
@@ -207,14 +227,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const [chatInput, setChatInput] = useState("");
   const [reconnectSeconds, setReconnectSeconds] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
+  const [optimisticMove, setOptimisticMove] = useState<OptimisticMove | null>(null);
+  const [lastMoveMotion, setLastMoveMotion] = useState<LastMoveMotion | null>(null);
   const boardPrefs = useBoardPrefs();
   const boardZoneRef = useBoardTouchGuard();
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Profil de l'adversaire (consultation seule, sans effet sur la partie).
   const [profileOpen, setProfileOpen] = useState(false);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
-  // Coup local en attente ou accepté : ne jamais rejouer le déplacement de sa pièce.
-  const [localMove, setLocalMove] = useState<{ matchId: string; ply: number; pending: boolean } | null>(null);
   const [betProposal, setBetProposal] = useState<{ amount: number; by: string } | null>(null);
   // Modales propositions sur mobile (sauf chat, déjà en modal).
   const [drawModalOpen, setDrawModalOpen] = useState(false);
@@ -241,9 +261,16 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   };
 
   const socketRef = useRef<OnlineSocket | null>(null);
+  const matchRef = useRef<MatchState | null>(null);
+  const optimisticMoveRef = useRef<OptimisticMove | null>(null);
+  const pendingMoveIdRef = useRef<string | null>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
   const chatViewport = useVisualViewport(chatOpen);
+
+  useEffect(() => {
+    matchRef.current = match;
+  }, [match]);
 
   // Ouverture du chat : rendu immédiat puis curseur dans le champ, dans le même
   // geste du joueur (condition pour que le clavier s'ouvre sur iPhone).
@@ -307,9 +334,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     socket.on("connect_error", () => {
       setError("Connexion refusée. Connectez-vous avec un compte joueur.");
     });
-    socket.on("server_error", ({ message }) => {
-      setPendingMove(false);
-      setLocalMove((current) => current?.pending ? null : current);
+    socket.on("server_error", ({ message, moveId }) => {
+      if (moveId && pendingMoveIdRef.current === moveId) {
+        pendingMoveIdRef.current = null;
+        optimisticMoveRef.current = null;
+        setOptimisticMove(null);
+        setPendingMove(false);
+        setLastMoveMotion((current) => current?.moveId === moveId ? null : current);
+      }
       setPendingAction(false);
       setLeavingMatch(false);
       setRematchWaiting(false);
@@ -341,37 +373,73 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       setNetworkNotice("Le délai de reconnexion de l’adversaire est expiré.");
     });
     socket.on("match_state", (state) => {
-      setMatch({
+      const nextMatch: MatchState = {
         ...state,
         betStatus: state.betStatus as MatchState["betStatus"],
-      });
-      setLocalMove((current) => {
-        if (!current || current.matchId !== state.matchId) return current;
-        if (state.moves.length < current.ply) return null;
-        return current.pending ? { ...current, pending: false } : current;
-      });
+      };
+      matchRef.current = nextMatch;
+      setMatch(nextMatch);
+      optimisticMoveRef.current = null;
+      pendingMoveIdRef.current = null;
+      setOptimisticMove(null);
+      setLastMoveMotion(null);
       setWhiteTimeMs(state.whiteTimeMs);
       setBlackTimeMs(state.blackTimeMs);
       setPendingMove(false);
       setSelectedSquare(null);
       setError("");
     });
+    socket.on("match_supporters", (counts) => {
+      if (counts.matchId !== matchId) return;
+      setSupporterCounts({ white: counts.white, black: counts.black });
+    });
     socket.on("move_accepted", (state) => {
-      setLocalMove((current) =>
-        current?.matchId === state.matchId && current.pending && state.moves.length >= current.ply
-          ? { ...current, pending: false }
-          : current,
-      );
-      setMatch((current) => {
-        if (!current || current.matchId !== state.matchId) return current;
-        if (state.moves.length > current.moves.length) playPieceMoveSound();
-        setWhiteTimeMs(state.whiteTimeMs);
-        setBlackTimeMs(state.blackTimeMs);
-        return { ...current, ...state };
-      });
+      const current = matchRef.current;
+      if (!current || current.matchId !== state.matchId) return;
+      const pending = optimisticMoveRef.current;
+      const isNewMove = state.moves.length > current.moves.length;
+      if (isNewMove) {
+        const moveId = state.moveId ?? `ply-${state.moves.length}`;
+        const isOwnMove = state.playerId === current.playerId;
+        const isPendingMove = isOwnMove &&
+          pending?.matchId === state.matchId &&
+          (pending.moveId === state.moveId || state.moves.length >= pending.ply);
+        setLastMoveMotion({
+          matchId: state.matchId,
+          moveId,
+          playerId: state.playerId,
+          ply: state.moves.length,
+          animate: !isOwnMove || (isPendingMove ? pending.animate : state.ownMoveAnimationEnabled),
+        });
+        playPieceMoveSound();
+      }
+      const nextMatch: MatchState = {
+        ...current,
+        moves: state.moves,
+        status: state.status,
+        winnerId: state.winnerId,
+        drawOfferById: state.drawOfferById,
+        ownMoveAnimationEnabled: state.ownMoveAnimationEnabled,
+      };
+      matchRef.current = nextMatch;
+      setMatch(nextMatch);
+      if (pending?.matchId === state.matchId && state.moves.length >= pending.ply) {
+        optimisticMoveRef.current = null;
+        pendingMoveIdRef.current = null;
+        setOptimisticMove(null);
+      }
+      setWhiteTimeMs(state.whiteTimeMs);
+      setBlackTimeMs(state.blackTimeMs);
       setPendingMove(false);
       setSelectedSquare(null);
       setError("");
+    });
+    socket.on("piece_animation_setting_updated", ({ enabled }) => {
+      const current = matchRef.current;
+      if (!current) return;
+      const nextMatch = { ...current, ownMoveAnimationEnabled: enabled };
+      matchRef.current = nextMatch;
+      setMatch(nextMatch);
     });
     socket.on("time_proposed", ({ minutes, by }) => {
       setTimeProposal(minutes);
@@ -416,30 +484,38 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       moneyChange,
       moneyCommission,
     }) => {
-      setMatch((current) =>
-        current?.matchId === finishedMatchId
-          ? {
-              ...current,
-              status,
-              winnerId,
-              scoreDelta,
-              pointsChange,
-              pointsBalance,
-              opponentPointsChange,
-              opponentPointsBalance,
-              eloChange,
-              opponentEloChange,
-              eloBalance,
-              opponentEloBalance,
-              drawOfferById: null,
-              finishReason: reason,
-              drawRule: drawRule ?? null,
-              mode: mode ?? current.mode,
-              moneyChange: moneyChange ?? null,
-              moneyCommission: moneyCommission ?? null,
-            }
-          : current,
-      );
+      const current = matchRef.current;
+      if (current?.matchId === finishedMatchId) {
+        const nextMatch: MatchState = {
+          ...current,
+          status,
+          winnerId,
+          scoreDelta,
+          pointsChange,
+          pointsBalance,
+          opponentPointsChange,
+          opponentPointsBalance,
+          eloChange,
+          opponentEloChange,
+          eloBalance,
+          opponentEloBalance,
+          drawOfferById: null,
+          finishReason: reason,
+          drawRule: drawRule ?? null,
+          mode: mode ?? current.mode,
+          moneyChange: moneyChange ?? null,
+          moneyCommission: moneyCommission ?? null,
+        };
+        matchRef.current = nextMatch;
+        setMatch(nextMatch);
+      }
+      const pending = optimisticMoveRef.current;
+      if (pending?.matchId === finishedMatchId) {
+        optimisticMoveRef.current = null;
+        pendingMoveIdRef.current = null;
+        setOptimisticMove(null);
+        setLastMoveMotion((last) => last?.moveId === pending.moveId ? null : last);
+      }
       setPendingMove(false);
       setPendingAction(false);
       clearReconnectNotice();
@@ -566,48 +642,57 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     };
   }, [matchId, router]);
 
+  const stateMatchId = match?.matchId;
+  const stateGameType = match?.gameType;
+  const statePlayerColor = match?.playerColor;
+  const stateDraughtsVariant = match?.draughtsVariant;
+  const stateStatus = match?.status;
+  const stateMoves = match?.moves ?? EMPTY_ONLINE_MOVES;
+  const stateDrawRules = match?.drawRules;
+  const boardMoves = useMemo(() => {
+    if (
+      !optimisticMove ||
+      optimisticMove.matchId !== stateMatchId ||
+      optimisticMove.ply !== stateMoves.length + 1
+    ) {
+      return stateMoves;
+    }
+    return [...stateMoves, optimisticMove.move];
+  }, [stateMatchId, stateMoves, optimisticMove]);
   const chessGame = useMemo(
-    () => (match?.gameType === "CHESS" ? replayChess(match.moves) : null),
-    [match],
+    () => (stateGameType === "CHESS" ? replayChess(boardMoves) : null),
+    [stateGameType, boardMoves],
   );
   const draughtsPosition = useMemo(
     () =>
-      match?.gameType === "CHECKERS"
+      stateGameType === "CHECKERS"
         ? replayDraughts(
-            match.moves,
-            match.draughtsVariant ?? "INTERNATIONAL",
+            boardMoves,
+            stateDraughtsVariant ?? "INTERNATIONAL",
           )
         : null,
-    [match],
+    [stateGameType, stateDraughtsVariant, boardMoves],
   );
-  // ── Animation du dernier coup validé (affichage seulement) ──
-  // Coups déjà présents à l'ouverture de la partie : jamais rejoués.
-  const baseline = useMemo<{ matchId: string; ply: number } | null>(() => {
-    if (!match) return null;
-    return { matchId: match.matchId, ply: match.moves.length };
-  }, [match?.matchId]);
   const draughtsBefore = useMemo(
     () =>
-      match?.gameType === "CHECKERS" && match.moves.length > 0
-        ? replayDraughts(match.moves.slice(0, -1), match.draughtsVariant ?? "INTERNATIONAL")
+      stateGameType === "CHECKERS" && boardMoves.length > 0
+        ? replayDraughts(boardMoves.slice(0, -1), stateDraughtsVariant ?? "INTERNATIONAL")
         : null,
-    [match],
+    [stateGameType, stateDraughtsVariant, boardMoves],
   );
   const lastChessMove = useMemo(() => chessGame?.history({ verbose: true }).at(-1) ?? null, [chessGame]);
   const motionCandidate = useMemo((): PlannedMotion | null => {
-    if (!match || !baseline || baseline.matchId !== match.matchId) return null;
-    const ply = match.moves.length;
-    // Ne jamais animer un coup déjà présent à l'ouverture.
-    if (ply <= baseline.ply) return null;
-    // Coup joué localement : afficher directement la position validée, sans rejouer le déplacement.
-    const isLocalMove = localMove?.matchId === match.matchId && localMove.ply === ply;
-    const id = `${match.matchId}:${ply}`;
-    const flip = match.playerColor !== "w";
-    const instant = isLocalMove;
-    if (match.gameType === "CHESS" && lastChessMove) {
+    if (
+      !stateMatchId ||
+      !lastMoveMotion ||
+      lastMoveMotion.matchId !== stateMatchId ||
+      lastMoveMotion.ply !== boardMoves.length
+    ) return null;
+    const id = `${lastMoveMotion.matchId}:${lastMoveMotion.moveId}`;
+    const flip = statePlayerColor !== "w";
+    if (stateGameType === "CHESS" && lastChessMove) {
       return planChessMove({
         id,
-        instant,
         move: lastChessMove,
         renderPiece: renderChessGhost,
         toDisplay: (square) => {
@@ -617,12 +702,11 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         },
       });
     }
-    const ply0 = match.moves.at(-1);
-    if (match.gameType === "CHECKERS" && ply0?.kind === "CHECKERS" && draughtsBefore && draughtsPosition) {
+    const ply0 = boardMoves.at(-1);
+    if (stateGameType === "CHECKERS" && ply0?.kind === "CHECKERS" && draughtsBefore && draughtsPosition) {
       const n = draughtsPosition.board.length;
       return planDraughtsMove({
         id,
-        instant,
         move: ply0,
         before: draughtsBefore,
         after: draughtsPosition,
@@ -632,15 +716,15 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       });
     }
     return null;
-  }, [match, baseline, lastChessMove, draughtsBefore, draughtsPosition, localMove]);
+  }, [stateMatchId, stateGameType, statePlayerColor, lastMoveMotion, boardMoves, lastChessMove, draughtsBefore, draughtsPosition]);
 
   // Pièces capturées accumulées sur tout l'historique (déposées de chaque côté du board).
   const allCapturedPieces = useMemo<{ w: DraughtsPiece[]; b: DraughtsPiece[] }>(() => {
-    if (!match || match.moves.length === 0 || match.gameType !== "CHECKERS") return { w: [], b: [] };
-    const variant = match.draughtsVariant ?? "INTERNATIONAL";
+    if (boardMoves.length === 0 || stateGameType !== "CHECKERS") return { w: [], b: [] };
+    const variant = stateDraughtsVariant ?? "INTERNATIONAL";
     const result: { w: DraughtsPiece[]; b: DraughtsPiece[] } = { w: [], b: [] };
     let position = createDraughtsPosition(variant);
-    for (const raw of match.moves) {
+    for (const raw of boardMoves) {
       if (raw.kind !== "CHECKERS") continue;
       const move = raw as OnlineDraughtsPly;
       const before = position;
@@ -657,12 +741,17 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       }
     }
     return result;
-  }, [match]);
+  }, [stateGameType, stateDraughtsVariant, boardMoves]);
 
-  const motion = usePieceMotion(motionCandidate, boardPrefs.animation !== "none" && !prefersReducedMotion());
+  const motion = usePieceMotion(
+    motionCandidate,
+    boardPrefs.animation !== "none" &&
+      !prefersReducedMotion() &&
+      lastMoveMotion?.animate === true,
+  );
 
   const remainingPieceCount =
-    match?.gameType === "CHESS"
+    stateGameType === "CHESS"
       ? chessGame?.board().flat().filter(Boolean).length ?? 0
       : draughtsPosition?.board.flat().filter(Boolean).length ?? 0;
 
@@ -696,20 +785,20 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       : null;
   // Compteurs officiels (répétition, coups de dames, finales) affichés pendant la partie.
   const drawCounters = useMemo(() => {
-    if (match?.gameType !== "CHECKERS" || match.status !== "IN_PROGRESS") return [];
-    const variant = match.draughtsVariant ?? "INTERNATIONAL";
+    if (stateGameType !== "CHECKERS" || stateStatus !== "IN_PROGRESS") return [];
+    const variant = stateDraughtsVariant ?? "INTERNATIONAL";
     try {
       const state = draughtsDrawState(
         variant,
-        match.moves.filter(
+        stateMoves.filter(
           (ply): ply is Extract<OnlinePly, { kind: "CHECKERS" }> => ply.kind === "CHECKERS",
         ),
       );
-      return draughtsDrawCounters(variant, state, match.drawRules ?? DEFAULT_DRAW_RULES);
+      return draughtsDrawCounters(variant, state, stateDrawRules ?? DEFAULT_DRAW_RULES);
     } catch {
       return [];
     }
-  }, [match]);
+  }, [stateGameType, stateStatus, stateDraughtsVariant, stateMoves, stateDrawRules]);
   const drawProgress = useMemo(() => {
     if (drawCounters.length === 0) return null;
     const king = drawCounters.find((c) => c.rule === "KING_MOVES");
@@ -725,10 +814,33 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const sendMove = useCallback(
     (move: OnlinePly) => {
       if (!match || !isYourTurn || !socketConnected) return;
-      setLocalMove({ matchId: match.matchId, ply: match.moves.length + 1, pending: true });
+      const moveId = newClientId();
+      const animate = shouldAnimateMove({
+        isOwnMove: true,
+        ownMoveAnimationsEnabled: match.ownMoveAnimationEnabled,
+        boardAnimationsEnabled: true,
+      });
+      const optimistic: OptimisticMove = {
+        matchId: match.matchId,
+        moveId,
+        ply: match.moves.length + 1,
+        move,
+        animate,
+      };
+      optimisticMoveRef.current = optimistic;
+      pendingMoveIdRef.current = moveId;
+      setOptimisticMove(optimistic);
+      setLastMoveMotion({
+        matchId: match.matchId,
+        moveId,
+        playerId: match.playerId,
+        ply: optimistic.ply,
+        animate,
+      });
       setPendingMove(true);
+      setSelectedSquare(null);
       setError("");
-      socketRef.current?.emit("make_move", { matchId: match.matchId, move });
+      socketRef.current?.emit("make_move", { matchId: match.matchId, move, moveId });
     },
     [isYourTurn, match, socketConnected],
   );
@@ -924,7 +1036,16 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
             (move) => move.from === source && move.to === destination,
           )
         ) {
-          selectChessSquare(destination);
+          const piece = chessGame?.get(source);
+          sendMove({
+            kind: "CHESS",
+            from: source,
+            to: destination,
+            ...(piece?.type === "p" &&
+            (destination.endsWith("8") || destination.endsWith("1"))
+              ? { promotion: "q" }
+              : {}),
+          });
         } else {
           selectChessSquare(source);
         }
@@ -944,6 +1065,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       }
     },
     [
+      chessGame,
       chessLegalMoves,
       draughtsLegalMoves,
       isYourTurn,
@@ -966,17 +1088,17 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       : null;
 
   const moveList = useMemo(() => {
-    if (!match) return [] as string[];
-    if (match.gameType === "CHESS") return chessGame?.history() ?? [];
+    if (!stateGameType) return [] as string[];
+    if (stateGameType === "CHESS") return chessGame?.history() ?? [];
     const size = draughtsPosition?.board.length ?? 10;
     const squareNumber = ({ row, col }: { row: number; col: number }) =>
       row * (size / 2) + Math.floor(col / 2) + 1;
-    return match.moves.map((ply) =>
+    return boardMoves.map((ply) =>
       ply.kind === "CHECKERS"
         ? `${squareNumber(ply.from)}${ply.captures.length ? "x" : "-"}${squareNumber(ply.path[ply.path.length - 1]!)}`
         : "",
     );
-  }, [match, chessGame, draughtsPosition]);
+  }, [stateGameType, boardMoves, chessGame, draughtsPosition]);
 
   const moveListRef = useRef<HTMLOListElement>(null);
   const mobileMovesRef = useRef<HTMLOListElement>(null);
@@ -1049,8 +1171,8 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
 
   // Dernier coup : surbrillance (préférence du joueur).
   const boardSize = match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10;
-  const plyCount = match.moves.length;
-  const lastPly = match.moves.at(-1);
+  const plyCount = boardMoves.length;
+  const lastPly = boardMoves.at(-1);
   let lastFrom: string | null = null;
   let lastTo: string | null = null;
   if (lastPly?.kind === "CHESS") {
@@ -1296,6 +1418,15 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
             </p>
           </div>
         </Identity>
+          {(color === "w" ? supporterCounts.white : supporterCounts.black) > 0 && (
+            <span
+              className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-rose-500"
+              title={`${color === "w" ? supporterCounts.white : supporterCounts.black} supporter(s)`}
+            >
+              <Heart className="size-3.5 fill-current" />
+              {color === "w" ? supporterCounts.white : supporterCounts.black}
+            </span>
+          )}
         {time !== null && (
           <span
             className={`tabular rounded-lg px-3 py-1.5 font-mono text-lg font-semibold transition-colors ${
@@ -1460,7 +1591,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                     )}
                     {piece && !motion.isHidden(square) && (
                       <span
-                        key={motion.promotionKey === square ? `promo${plyCount}` : "p"}
+                        key={motion.promotionKey === square ? `promo${lastMoveMotion?.moveId ?? plyCount}` : "p"}
                         className={`absolute inset-0 z-[2] flex items-center justify-center ${drag?.from === square ? "opacity-0" : ""}`}
                       >
                         <span
@@ -1535,7 +1666,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                       )}
                       {piece && !motion.isHidden(key) && (
                         <span
-                          key={motion.promotionKey === key ? `promo${plyCount}` : "p"}
+                          key={motion.promotionKey === key ? `promo${lastMoveMotion?.moveId ?? plyCount}` : "p"}
                           className={`absolute inset-0 z-[2] flex items-center justify-center ${drag?.from === key ? "opacity-0" : ""}`}
                         >
                           <span
@@ -1812,7 +1943,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
 
         <div className="card hidden min-h-0 flex-col p-4 lg:flex">
           <p className="eyebrow flex items-center gap-1.5">
-            <History className="size-3.5" /> Coups ({match.moves.length})
+            <History className="size-3.5" /> Coups ({boardMoves.length})
           </p>
           {moveList.length === 0 ? (
             <p className="mt-2 text-xs text-ink-muted">La partie n’a pas encore commencé.</p>

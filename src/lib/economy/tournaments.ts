@@ -17,6 +17,7 @@ import { notifyTournamentInvites, syncTournamentNotices } from "@/lib/tournament
 import { assertPlayersFree } from "@/lib/game-exit/busy";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings/service";
+import { arePaidTournamentsOpen } from "@/lib/economy/paid-tournament-gate";
 import { withSerializableRetry } from "@/lib/db/retry";
 import {
   arenaStandings,
@@ -201,8 +202,7 @@ async function retrySerializable<T>(operation: () => Promise<T>): Promise<T> {
  * service pour couvrir tous les chemins (création, inscription, invitation).
  */
 export async function assertPaidTournamentsOpen(): Promise<void> {
-  const s = await getSettings(["money.enabled", "money.tournamentsEnabled"] as const);
-  if (!s["money.enabled"] || !s["money.tournamentsEnabled"]) {
+  if (!(await arePaidTournamentsOpen())) {
     throw new TournamentEconomyError("Les tournois payants sont momentanément fermés.", "PAID_CLOSED");
   }
 }
@@ -1006,25 +1006,52 @@ export async function arenaSearch(
         });
         if (open) return { status: "MATCHED" as const, tournamentMatchId: open.id };
 
-        const lastOpponentOf = async (id: string) => {
-          const last = await tx.tournamentMatch.findFirst({
-            where: { tournamentId, OR: [{ playerWhiteId: id }, { playerBlackId: id }] },
-            orderBy: { createdAt: "desc" },
-            select: { playerWhiteId: true, playerBlackId: true },
-          });
-          if (!last) return null;
-          return last.playerWhiteId === id ? last.playerBlackId : last.playerWhiteId;
-        };
-
         const waiting = await tx.tournamentParticipant.findMany({
           where: { tournamentId, arenaWaitingSince: { not: null }, userId: { not: userId } },
           select: { userId: true, arenaWaitingSince: true },
         });
+        const relevantPlayerIds = [userId, ...waiting.map((player) => player.userId)];
+        const relevantPlayerIdSet = new Set(relevantPlayerIds);
+        const previousMatches = await tx.tournamentMatch.findMany({
+          where: {
+            tournamentId,
+            OR: [
+              { playerWhiteId: { in: relevantPlayerIds } },
+              { playerBlackId: { in: relevantPlayerIds } },
+            ],
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { playerWhiteId: true, playerBlackId: true },
+        });
+        const lastOpponentByPlayer = new Map<string, string | null>();
+        for (const previous of previousMatches) {
+          if (
+            previous.playerWhiteId &&
+            relevantPlayerIdSet.has(previous.playerWhiteId) &&
+            !lastOpponentByPlayer.has(previous.playerWhiteId)
+          ) {
+            lastOpponentByPlayer.set(previous.playerWhiteId, previous.playerBlackId);
+          }
+          if (
+            previous.playerBlackId &&
+            relevantPlayerIdSet.has(previous.playerBlackId) &&
+            !lastOpponentByPlayer.has(previous.playerBlackId)
+          ) {
+            lastOpponentByPlayer.set(previous.playerBlackId, previous.playerWhiteId);
+          }
+        }
         const candidates = [];
         for (const w of waiting) {
-          candidates.push({ userId: w.userId, since: w.arenaWaitingSince!, lastOpponentId: await lastOpponentOf(w.userId) });
+          candidates.push({
+            userId: w.userId,
+            since: w.arenaWaitingSince!,
+            lastOpponentId: lastOpponentByPlayer.get(w.userId) ?? null,
+          });
         }
-        const opponentId = pickArenaOpponent({ userId, lastOpponentId: await lastOpponentOf(userId) }, candidates);
+        const opponentId = pickArenaOpponent(
+          { userId, lastOpponentId: lastOpponentByPlayer.get(userId) ?? null },
+          candidates,
+        );
         if (!opponentId) {
           await tx.tournamentParticipant.update({
             where: { tournamentId_userId: { tournamentId, userId } },
@@ -2420,13 +2447,17 @@ async function reportTournamentGameCore(matchId: string): Promise<void> {
 }
 
 /** Réconcilie les parties terminées dont le résultat n'a pas été reporté (reprise après incident). */
-export async function reconcileTournamentGames(tournamentId: string): Promise<void> {
+export async function reconcileTournamentGames(tournamentId?: string): Promise<void> {
   const orphans = await prisma.match.findMany({
     where: {
       status: { in: [MatchStatus.FINISHED, MatchStatus.ABANDONED] },
-      tournamentMatch: { tournamentId, status: { not: TournamentMatchStatus.FINISHED } },
+      tournamentMatch: {
+        ...(tournamentId ? { tournamentId } : {}),
+        status: { not: TournamentMatchStatus.FINISHED },
+      },
     },
     select: { id: true },
+    orderBy: { updatedAt: "asc" },
     take: 50,
   });
   for (const orphan of orphans) {

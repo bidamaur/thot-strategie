@@ -8,6 +8,7 @@ interface Session {
   gameNumber: number;
   draws: number;
   players: { id: string; username: string; wins: number }[];
+  cumulativeScore: { wins: number; losses: number; draws: number; lastResetAt: string | null } | null;
 }
 
 /**
@@ -38,7 +39,7 @@ export function SessionScore({ matchId, status, selfId }: { matchId: string; sta
   const label = `Score de l’affront : vous ${me.wins}, ${other.username} ${other.wins}${draws ? `, ${draws} nulle${draws > 1 ? "s" : ""}` : ""}`;
 
   return (
-    <div className="board-fit flex items-center justify-center" role="status" aria-label={label}>
+    <div className="board-fit flex flex-wrap items-center justify-center gap-1.5" role="status" aria-label={label}>
       <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-surface-2/80 px-3 py-1 text-xs text-ink-muted">
         <Swords className="size-3.5 shrink-0 text-gold" aria-hidden />
         <span className="shrink-0">Partie {session.data.gameNumber}</span>
@@ -55,6 +56,18 @@ export function SessionScore({ matchId, status, selfId }: { matchId: string; sta
           </>
         )}
       </span>
+      {session.data.cumulativeScore && (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/80 px-3 py-1 text-xs text-ink-muted">
+          <Swords className="size-3.5 shrink-0 text-accent" aria-hidden />
+          <span>Score cumulé</span>
+          <strong className="tabular text-ink">
+            {session.data.cumulativeScore.wins} – {session.data.cumulativeScore.losses}
+          </strong>
+          {session.data.cumulativeScore.draws > 0 && (
+            <span>· {session.data.cumulativeScore.draws} nulle{session.data.cumulativeScore.draws > 1 ? "s" : ""}</span>
+          )}
+        </span>
+      )}
     </div>
   );
 }

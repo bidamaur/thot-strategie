@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DIFFICULTIES, humanColorFor, type Difficulty, type FirstPlayer } from "@/lib/engine/game-settings";
 import { requestComputerMove } from "@/lib/game-ai-client";
 import { playPieceMoveSound, waitForOpponent } from "@/lib/game-feedback";
-import { planChessMove, usePieceMotion } from "@/components/board/motion-plans";
+import { planChessMove, shouldAnimateMove, usePieceMotion } from "@/components/board/motion-plans";
 import { PieceMotionLayer, prefersReducedMotion } from "@/components/board/piece-motion";
 import { animationMs } from "@/lib/board-prefs";
 import { useBoardPrefs } from "@/lib/client/board-prefs-store";
@@ -48,6 +48,7 @@ function renderPieceGhost(color: "w" | "b", type: string) {
 
 interface LocalChessGameProps {
   initialDifficulty: Difficulty;
+  ownMoveAnimationsEnabled?: boolean;
   /** Niveau maximal accessible (offre gratuite : 3, Premium : 5). */
   maxLevel?: Difficulty;
   /** Partie offerte du jour contre le niveau 5 (une seule partie). */
@@ -78,6 +79,7 @@ function replayHistory(history: string[]): Chess {
 
 export function LocalChessGame({
   initialDifficulty,
+  ownMoveAnimationsEnabled = false,
   maxLevel = 5,
   trial = false,
   firstPlayer,
@@ -93,9 +95,8 @@ export function LocalChessGame({
   const [difficulty, setDifficulty] = useState(initialDifficulty);
   const [engineError, setEngineError] = useState("");
   const boardPrefs = useBoardPrefs();
-  // Numéro de partie (identifiants d'animation) et dernier coup posé au glisser.
+  // Numéro de partie utilisé pour garder des identifiants d'animation uniques.
   const [gameSeq, setGameSeq] = useState(0);
-  const [dragPly, setDragPly] = useState<number | null>(null);
   const boardZoneRef = useBoardTouchGuard();
 
   const game = replayHistory(moveHistory);
@@ -198,20 +199,22 @@ export function LocalChessGame({
     (from: string, to: string) => {
       const source = SQUARES.find((square) => square === from);
       const destination = SQUARES.find((square) => square === to);
-      if (!source || !destination || selectedSquare !== source) return;
+      if (!isHumanTurn || !source || !destination) return;
 
-      if (!legalDestinations.includes(destination)) {
-        selectSquare(destination);
+      const activeGame = replayHistory(moveHistory);
+      const legalMove = activeGame
+        .moves({ square: source, verbose: true })
+        .find((candidate) => candidate.to === destination);
+      if (!legalMove) {
+        selectSquare(source);
         return;
       }
 
-      const activeGame = replayHistory(moveHistory);
       const move = activeGame.move({
         from: source,
         to: destination,
         promotion: "q",
       });
-      setDragPly(moveHistory.length + 1);
       playPieceMoveSound();
       setLastMove({ from: move.from, to: move.to });
       setMoveHistory(activeGame.history());
@@ -219,7 +222,7 @@ export function LocalChessGame({
       setLegalDestinations([]);
       setEngineError("");
     },
-    [legalDestinations, moveHistory, selectedSquare, selectSquare],
+    [isHumanTurn, moveHistory, selectSquare],
   );
   const { drag, beginDrag, consumeClick } = useBoardPointerDrag(handleDrop);
 
@@ -236,18 +239,14 @@ export function LocalChessGame({
     setLegalDestinations([]);
     setLastMove(null);
     setEngineError("");
-    setDragPly(null);
     setGameSeq((value) => value + 1);
   }
-
-
 
   const motionCandidate = useMemo(() => {
     const last = replayHistory(moveHistory).history({ verbose: true }).at(-1);
     if (!last) return null;
     return planChessMove({
       id: `ia:${gameSeq}:${moveHistory.length}`,
-      instant: dragPly === moveHistory.length,
       move: last,
       renderPiece: renderPieceGhost,
       toDisplay: (square) => {
@@ -256,8 +255,16 @@ export function LocalChessGame({
         return flipped ? { r: 7 - r, c: 7 - c } : { r, c };
       },
     });
-  }, [moveHistory, dragPly, gameSeq, flipped]);
-  const motion = usePieceMotion(motionCandidate, boardPrefs.animation !== "none" && !prefersReducedMotion());
+  }, [moveHistory, gameSeq, flipped]);
+  const lastMoverColor = moveHistory.length % 2 === 1 ? "w" : "b";
+  const motion = usePieceMotion(
+    motionCandidate,
+    shouldAnimateMove({
+      isOwnMove: moveHistory.length > 0 && lastMoverColor === humanColor,
+      ownMoveAnimationsEnabled,
+      boardAnimationsEnabled: boardPrefs.animation !== "none" && !prefersReducedMotion(),
+    }),
+  );
 
   return (
     <main className="game-no-select relative min-h-screen overflow-hidden bg-canvas text-ink">

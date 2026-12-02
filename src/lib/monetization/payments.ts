@@ -229,7 +229,7 @@ export async function checkDeclaration(userId: string, input: DeclareInput, now 
   if (!elig.mobileMoney) {
     if (elig.reason === "COUNTRY_MISSING") throw new PaymentError("Indiquez votre pays dans votre profil pour payer par Mobile Money.", 403, "COUNTRY_MISSING");
     if (elig.reason === "INTERNATIONAL") {
-      throw new PaymentError(`Les paiements internationaux seront disponibles à partir de ${launchLabel(s["payments.internationalLaunchDate"])}.`, 403, "INTERNATIONAL");
+      throw new PaymentError("Les paiements internationaux ne sont pas encore disponibles : aucun prestataire n’est actuellement intégré.", 403, "INTERNATIONAL");
     }
     throw new PaymentError("Les paiements Mobile Money sont fermés pour le moment.", 403, "CLOSED");
   }
@@ -310,7 +310,7 @@ export async function declarePayment(userId: string, input: DeclareInput, proofI
       return payment;
     });
   } catch (error) {
-    // Course entre deux envois : les index uniques partiels tranchent.
+    // L'index unique partiel protège aussi le cas où une référence passe simultanément d'un état actif à l'autre.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       throw new PaymentError("Cette référence est déjà déclarée, ou une déclaration est déjà en attente.", 409, "REFERENCE_USED");
     }
@@ -340,7 +340,7 @@ function isUniqueViolation(error: unknown) {
  * Valide un paiement : vérifie qu'il est encore en attente, marque la
  * transaction payée et, pour un paiement Premium, active le niveau — le tout
  * dans une seule transaction. Une seconde validation échoue (statut déjà changé),
- * une référence déjà validée est refusée par l'index unique de la base.
+ * une référence déjà active (en attente ou validée) est refusée par l'index unique de la base.
  */
 export async function validatePayment(adminId: string, paymentId: string, input: { receivedAmount: unknown }, now = new Date()) {
   const receivedAmount = asInt(input.receivedAmount);
@@ -408,7 +408,7 @@ export async function validatePayment(adminId: string, paymentId: string, input:
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw new PaymentError("Cette référence de transaction a déjà été validée sur un autre paiement.", 409, "REFERENCE_USED");
+      throw new PaymentError("Cette référence de transaction est déjà utilisée par une déclaration active.", 409, "REFERENCE_USED");
     }
     throw error;
   }

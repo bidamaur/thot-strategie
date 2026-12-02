@@ -38,7 +38,7 @@ export interface ClientToServerEvents {
   leave_queue: () => void;
   cut_match: (payload: { matchId: string }) => void;
   join_match: (payload: { matchId: string }) => void;
-  make_move: (payload: { matchId: string; move: unknown }) => void;
+  make_move: (payload: { matchId: string; move: unknown; moveId?: string }) => void;
   offer_draw: (payload: { matchId: string }) => void;
   respond_draw_offer: (payload: { matchId: string; accept: boolean }) => void;
   resign_match: (payload: { matchId: string }) => void;
@@ -130,6 +130,7 @@ export interface ServerToClientEvents {
     /** Règles de nullité en vigueur (affichage des compteurs ; le serveur décide). */
     drawRules?: DrawRules;
     lastDrawDecline?: { byPlayerId: string; atPly: number } | null;
+    ownMoveAnimationEnabled: boolean;
   }) => void;
   move_accepted: (payload: {
     matchId: string;
@@ -139,6 +140,15 @@ export interface ServerToClientEvents {
     drawOfferById: string | null;
     whiteTimeMs: number | null;
     blackTimeMs: number | null;
+    playerId: string;
+    moveId?: string;
+    ownMoveAnimationEnabled: boolean;
+  }) => void;
+  piece_animation_setting_updated: (payload: { enabled: boolean }) => void;
+  match_supporters: (payload: {
+    matchId: string;
+    white: number;
+    black: number;
   }) => void;
   draw_offer_updated: (payload: {
     matchId: string;
@@ -188,7 +198,7 @@ export interface ServerToClientEvents {
   }) => void;
   player_reconnected: (payload: { playerId: string }) => void;
   player_reconnect_expired: (payload: { playerId: string }) => void;
-  server_error: (payload: { message: string }) => void;
+  server_error: (payload: { message: string; moveId?: string }) => void;
   /** Quota quotidien de l'offre gratuite atteint (au lancement d'une partie uniquement). */
   quota_reached: (payload: { limit: number; used: number; remaining: number | null; resetsAt: string }) => void;
   chat_message: (payload: ChatMessagePayload) => void;
@@ -198,6 +208,46 @@ export interface ServerToClientEvents {
   bet_accepted: (payload: { matchId: string; amount: number; by: string }) => void;
   bet_rejected: (payload: { matchId: string; by: string }) => void;
   bet_countered: (payload: { matchId: string; amount: number; by: string }) => void;
+}
+
+export interface SpectatorClientToServerEvents {
+  watch_match: (payload: { matchId: string }) => void;
+  unwatch_match: (payload: { matchId: string }) => void;
+  support_player: (payload: { matchId: string; supportedPlayerId: string | null }) => void;
+}
+
+export interface SpectatorServerToClientEvents {
+  spectator_state: (payload: {
+    matchId: string;
+    gameType: GameType;
+    whitePlayerId: string;
+    whiteUsername: string;
+    blackPlayerId: string;
+    blackUsername: string;
+    draughtsVariant: "ENGLISH" | "INTERNATIONAL" | null;
+    moves: OnlinePly[];
+    status: "IN_PROGRESS" | "FINISHED" | "ABANDONED" | "ABORTED";
+    winnerId: string | null;
+    timeControlMinutes: number | null;
+    whiteSupporters: number;
+    blackSupporters: number;
+    yourSupportPlayerId: string | null;
+    canSupport: boolean;
+    isAuthenticated: boolean;
+  }) => void;
+  spectator_update: (payload: {
+    matchId: string;
+    moves: OnlinePly[];
+    status: "IN_PROGRESS" | "FINISHED" | "ABANDONED" | "ABORTED";
+    winnerId: string | null;
+  }) => void;
+  spectator_supporters: (payload: {
+    matchId: string;
+    white: number;
+    black: number;
+    yourSupportPlayerId?: string | null;
+  }) => void;
+  spectator_error: (payload: { message: string }) => void;
 }
 
 export interface QueuedGame {

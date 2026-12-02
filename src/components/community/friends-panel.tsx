@@ -2,7 +2,7 @@
 
 import { Ban, Check, Search, Star, Trophy, UserMinus, UserPlus, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/ui/page-header";
 import { ChallengeDialog } from "./dialogs";
 import { api, Avatar, Notice, PlayerName, Spinner, timeAgo, useLoadEffect } from "./shared";
@@ -32,6 +32,15 @@ interface RequestData {
   player: PlayerCardData;
 }
 
+interface DirectoryPlayer extends PlayerCardData {
+  canReceiveFriendRequests: boolean;
+}
+
+interface DirectoryResponse {
+  players: DirectoryPlayer[];
+  nextCursor: string | null;
+}
+
 interface FriendsResponse {
   friends: FriendData[];
   requests: { received: RequestData[]; sent: RequestData[] };
@@ -52,7 +61,12 @@ export function FriendsPanel({ onChanged }: { onChanged?: () => void }) {
   const [data, setData] = useState<FriendsResponse | null>(null);
   const [filter, setFilter] = useState<"ALL" | "ONLINE" | "OFFLINE" | "FAVORITES">("ALL");
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<PlayerCardData[] | null>(null);
+  const [directory, setDirectory] = useState<DirectoryPlayer[]>([]);
+  const [directoryCursor, setDirectoryCursor] = useState<string | null>(null);
+  const [directoryLoaded, setDirectoryLoaded] = useState(false);
+  const [loadingDirectory, setLoadingDirectory] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const directoryRequestId = useRef(0);
   const [notice, setNotice] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [challenge, setChallenge] = useState<{ id: string; username: string; game?: "CHESS" | "CHECKERS" } | null>(null);
 
@@ -65,20 +79,40 @@ export function FriendsPanel({ onChanged }: { onChanged?: () => void }) {
   }, []);
   useLoadEffect(load);
 
-  // Recherche différée (évite une requête par frappe).
-  useEffect(() => {
-    const short = query.trim().length < 2;
-    const timer = window.setTimeout(() => {
-      if (short) {
-        setResults(null);
-        return;
+  const loadDirectory = useCallback(async (cursor: string | null = null, append = false) => {
+    const requestId = directoryRequestId.current + 1;
+    directoryRequestId.current = requestId;
+    if (append) setLoadingMore(true);
+    else {
+      setLoadingDirectory(true);
+      setDirectoryLoaded(false);
+    }
+    try {
+      const params = new URLSearchParams();
+      const normalizedQuery = query.trim();
+      if (normalizedQuery) params.set("q", normalizedQuery);
+      if (cursor) params.set("cursor", cursor);
+      const result = await api<DirectoryResponse>(`/api/community/players/directory?${params}`);
+      if (requestId !== directoryRequestId.current) return;
+      setDirectory((current) => append ? [...current, ...result.players] : result.players);
+      setDirectoryCursor(result.nextCursor);
+      setDirectoryLoaded(true);
+    } catch (e) {
+      if (requestId === directoryRequestId.current) {
+        setNotice({ tone: "error", text: (e as Error).message });
       }
-      api<{ players: PlayerCardData[] }>(`/api/community/players/search?q=${encodeURIComponent(query.trim())}`)
-        .then((d) => setResults(d.players))
-        .catch(() => setResults([]));
-    }, short ? 0 : 300);
-    return () => window.clearTimeout(timer);
+    } finally {
+      if (requestId === directoryRequestId.current) {
+        setLoadingDirectory(false);
+        setLoadingMore(false);
+      }
+    }
   }, [query]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadDirectory(), query.trim() ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [query, loadDirectory]);
 
   async function act(body: Record<string, unknown>, success?: string) {
     setNotice(null);
@@ -86,6 +120,7 @@ export function FriendsPanel({ onChanged }: { onChanged?: () => void }) {
       const result = await api<{ status?: string }>("/api/community/friends", { method: "POST", json: body });
       if (success) setNotice({ tone: "success", text: result.status === "ACCEPTED" ? "Vous êtes maintenant amis." : success });
       await load();
+      await loadDirectory();
       onChanged?.();
     } catch (e) {
       setNotice({ tone: "error", text: (e as Error).message });
@@ -95,6 +130,7 @@ export function FriendsPanel({ onChanged }: { onChanged?: () => void }) {
   if (!data) return <Spinner />;
   const friendIds = new Set(data.friends.map((f) => f.id));
   const sentIds = new Set(data.requests.sent.map((r) => r.player.id));
+  const receivedIds = new Set(data.requests.received.map((r) => r.player.id));
   const friends = data.friends.filter((f) =>
     filter === "ONLINE" ? f.online : filter === "OFFLINE" ? !f.online : filter === "FAVORITES" ? f.favorite : true,
   );
@@ -102,14 +138,23 @@ export function FriendsPanel({ onChanged }: { onChanged?: () => void }) {
   return (
     <div className="space-y-5">
       <section className="card p-4">
-        <label className="relative block">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} className="field pl-9" placeholder="Rechercher un joueur par pseudo" aria-label="Rechercher un joueur" />
-        </label>
-        {results && (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">Joueurs de la communauté</h2>
+            <p className="mt-1 text-xs text-ink-muted">Parcourez les profils et envoyez une demande d’amitié.</p>
+          </div>
+          <label className="relative block w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} className="field pl-9" placeholder="Rechercher un joueur" aria-label="Rechercher un joueur" />
+          </label>
+        </div>
+        {directory.length === 0 && directoryLoaded && !loadingDirectory ? (
+          <p className="mt-3 py-3 text-sm text-ink-muted">
+            {query.trim().length === 1 ? "Saisissez au moins 2 caractères pour rechercher." : "Aucun joueur trouvé."}
+          </p>
+        ) : (
           <ul className="mt-3 divide-y divide-line">
-            {results.length === 0 && <li className="py-3 text-sm text-ink-muted">Aucun joueur trouvé.</li>}
-            {results.map((p) => (
+            {directory.map((p) => (
               <li key={p.id} className="flex items-center gap-3 py-2.5">
                 <Avatar user={p} size={36} online={p.online} />
                 <div className="min-w-0 flex-1">
@@ -118,8 +163,12 @@ export function FriendsPanel({ onChanged }: { onChanged?: () => void }) {
                 </div>
                 {friendIds.has(p.id) ? (
                   <span className="chip">Ami</span>
+                ) : receivedIds.has(p.id) ? (
+                  <span className="chip">Demande reçue</span>
                 ) : sentIds.has(p.id) ? (
                   <span className="chip">Demande envoyée</span>
+                ) : !p.canReceiveFriendRequests ? (
+                  <span className="text-xs text-ink-muted">Demandes désactivées</span>
                 ) : (
                   <button type="button" onClick={() => act({ action: "request", target: p.id }, "Demande d’amitié envoyée.")} className="btn btn-primary min-h-0 px-3 py-1.5 text-xs">
                     <UserPlus className="size-4" /> Ajouter
@@ -128,6 +177,14 @@ export function FriendsPanel({ onChanged }: { onChanged?: () => void }) {
               </li>
             ))}
           </ul>
+        )}
+        {loadingDirectory && <p className="mt-3 text-sm text-ink-muted">Chargement des joueurs…</p>}
+        {directoryCursor && (
+          <div className="mt-3 text-center">
+            <button type="button" onClick={() => void loadDirectory(directoryCursor, true)} disabled={loadingMore} className="btn btn-ghost">
+              {loadingMore ? "Chargement…" : "Afficher plus de joueurs"}
+            </button>
+          </div>
         )}
       </section>
 

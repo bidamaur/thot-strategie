@@ -103,6 +103,10 @@ model User {
   premiumInterests          PremiumInterest[]
   availability              PlayerAvailability?
   aiDailyTrials             AiDailyTrial[]
+  opponentScoresAsA         OpponentScore[]                 @relation("OpponentScorePlayerA")
+  opponentScoresAsB         OpponentScore[]                 @relation("OpponentScorePlayerB")
+  opponentScoreResetRequests OpponentScore[]                @relation("OpponentScoreResetRequester")
+  opponentScoreResets       OpponentScoreReset[]
 }
 
 model UserSession {
@@ -126,7 +130,9 @@ model Match {
   betAmount            Int              @default(0)
   status               MatchStatus      @default(WAITING)
   winnerId             String?
+  /// Ancien historique JSON conservé comme repli ; les coups actifs sont dans MatchMove.
   movesHistory         Json             @default("[]")
+  plyCount             Int              @default(0)
   createdAt            DateTime         @default(now())
   blackRemainingPieces Int?
   scoreDelta           Int?
@@ -162,6 +168,7 @@ model Match {
   gameBet              GameBet?
   resultRecord         MatchResult?
   ratingHistory        RatingHistory[]
+  moves                MatchMove[]
   betProposedBy        User?            @relation("MatchBetProposer", fields: [betProposedById], references: [id], onUpdate: NoAction)
   playerBlack          User?            @relation("BlackPlayer", fields: [playerBlackId], references: [id])
   playerWhite          User             @relation("WhitePlayer", fields: [playerWhiteId], references: [id])
@@ -174,6 +181,56 @@ model Match {
   @@index([betStatus])
   @@index([mode, status])
   @@index([rematchOfId])
+}
+
+model MatchMove {
+  matchId   String
+  ply       Int
+  move      Json     @db.JsonB
+  createdAt DateTime @default(now())
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, ply])
+}
+
+/// Score courant des affrontements entre deux joueurs (identifiants canoniques).
+/// Les résultats individuels restent enregistrés dans Match et ne sont jamais effacés.
+model OpponentScore {
+  id                     String                @id @default(cuid())
+  playerAId              String
+  playerBId              String
+  playerAWins             Int                   @default(0)
+  playerBWins             Int                   @default(0)
+  draws                   Int                   @default(0)
+  lastPlayedAt            DateTime              @default(now())
+  lastResetAt             DateTime?
+  resetRequestedById      String?
+  resetRequestedAt        DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+  playerA                 User                  @relation("OpponentScorePlayerA", fields: [playerAId], references: [id], onDelete: Cascade)
+  playerB                 User                  @relation("OpponentScorePlayerB", fields: [playerBId], references: [id], onDelete: Cascade)
+  resetRequestedBy        User?                 @relation("OpponentScoreResetRequester", fields: [resetRequestedById], references: [id], onDelete: SetNull)
+  resets                  OpponentScoreReset[]
+
+  @@unique([playerAId, playerBId])
+  @@index([playerAId])
+  @@index([playerBId])
+}
+
+/// Trace immuable des scores précédant chaque remise à zéro acceptée.
+model OpponentScoreReset {
+  id                String        @id @default(cuid())
+  opponentScoreId   String
+  actorId           String
+  playerAWinsBefore Int
+  playerBWinsBefore Int
+  drawsBefore       Int
+  createdAt         DateTime      @default(now())
+  opponentScore     OpponentScore @relation(fields: [opponentScoreId], references: [id], onDelete: Cascade)
+  actor             User          @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([opponentScoreId, createdAt])
 }
 
 model PlayerRating {
@@ -1226,7 +1283,7 @@ model Payment {
   currency         String    @default("XAF") @db.VarChar(3)
   senderPhone      String    @db.VarChar(20)
   recipientPhone   String    @db.VarChar(20)
-  /// Référence de transaction du SMS opérateur, normalisée (majuscules, sans espaces).
+  /// Référence de transaction normalisée ; unicité des statuts actifs garantie par un index partiel SQL.
   transactionRef   String    @db.VarChar(60)
   paidAt           DateTime
   proofImage       String?   @db.VarChar(300)

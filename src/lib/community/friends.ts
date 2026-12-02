@@ -6,6 +6,9 @@ import {
   CommunityError,
   PLAYER_CARD_SELECT,
   assertNotBlocked,
+  cursorWhere,
+  decodeCursor,
+  encodeCursor,
   isUniqueViolation,
   playerCard,
   requireActor,
@@ -376,4 +379,58 @@ export async function searchPlayers(viewerId: string, query: string, limit = 12)
     select: PLAYER_CARD_SELECT,
   });
   return rows.map(playerCard);
+}
+
+const DIRECTORY_PLAYER_SELECT = {
+  ...PLAYER_CARD_SELECT,
+  createdAt: true,
+} as const;
+
+/** Annuaire paginé : les joueurs bloqués et le profil courant restent invisibles. */
+export async function listPlayerDirectory(
+  viewerId: string,
+  query: string,
+  cursor: string | null,
+  limit = 24,
+  canOverridePrivacy = false,
+) {
+  const q = query.trim().slice(0, 30);
+  if (q.length === 1) return { players: [], nextCursor: null };
+  const blocked = await prisma.userBlock.findMany({
+    where: { OR: [{ blockerId: viewerId }, { blockedId: viewerId }] },
+    select: { blockerId: true, blockedId: true },
+  });
+  const hidden = new Set(blocked.flatMap((b) => [b.blockerId, b.blockedId]));
+  hidden.add(viewerId);
+
+  const pageSize = Math.max(1, Math.min(limit, 30));
+  const rows = await prisma.user.findMany({
+    where: {
+      id: { notIn: [...hidden] },
+      ...(q.length >= 2
+        ? { username: { contains: q, mode: "insensitive" as const } }
+        : {}),
+      ...cursorWhere(decodeCursor(cursor)),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: pageSize + 1,
+    select: DIRECTORY_PLAYER_SELECT,
+  });
+  const hasMore = rows.length > pageSize;
+  const page = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    players: page.map((row) => ({
+      ...playerCard(row),
+      canReceiveFriendRequests:
+        canOverridePrivacy ||
+        !row.privacySettings ||
+        typeof row.privacySettings !== "object" ||
+        Array.isArray(row.privacySettings) ||
+        (row.privacySettings as { friendRequests?: unknown }).friendRequests !== "NOBODY",
+    })),
+    nextCursor:
+      hasMore && page.length > 0
+        ? encodeCursor(page[page.length - 1]!)
+        : null,
+  };
 }
