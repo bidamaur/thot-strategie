@@ -123,3 +123,27 @@ Lancer :
 ```bash
 npx tsx scripts/test-db.ts
 ```
+
+## 6. Coup annulé et liste des parties en cours indisponible
+
+Ces deux symptômes peuvent indiquer que le schéma de production n'a pas reçu les migrations attendues par la version déployée :
+
+- les coups en ligne sont enregistrés dans `MatchMove` ;
+- la liste publique lit `Match.plyCount`.
+
+La migration `20261202100000_match_move_log` crée ces éléments et reprend l'historique déjà stocké dans `movesHistory`. Vérifier son état sur le serveur, avec l'environnement de base de données de production :
+
+```bash
+cd /srv/thot/app
+npm run db:migrate:status
+```
+
+Après vérification d'une sauvegarde récente, appliquer les migrations en attente avant de redémarrer la nouvelle version :
+
+```bash
+npm run db:migrate:deploy
+npm run build
+sudo systemctl restart thot-strategie
+```
+
+`db:migrate:deploy` applique toutes les migrations en attente, pas uniquement celle des coups. Si la migration des références de paiement s'arrête sur des doublons actifs, ne pas la contourner ni marquer les migrations comme appliquées : résoudre les doublons indiqués, puis relancer le déploiement. Ne pas démarrer la nouvelle version tant que la migration `match_move_log` reste en attente.

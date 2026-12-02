@@ -10,6 +10,8 @@
     "db:seed": "cross-env NODE_ENV=development tsx prisma/seed.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:migrate:status": "prisma migrate status",
+    "db:migrate:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "test": "vitest run",
     "test:integration": "tsx scripts/test-platform-integration.ts",
