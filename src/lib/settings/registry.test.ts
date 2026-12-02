@@ -32,6 +32,10 @@ describe("registre des paramètres", () => {
     expect(getSettingDefault("match.ownMoveAnimationsEnabled")).toBe(false);
   });
 
+  it("désactive la confirmation e-mail des nouveaux comptes par défaut", () => {
+    expect(getSettingDefault("auth.emailActivationRequired")).toBe(false);
+  });
+
   it("refuse les valeurs hors bornes ou du mauvais type", () => {
     expect(validateSettingValue("money.commissionPercent", 80).ok).toBe(false);
     expect(validateSettingValue("points.classic.winBase", 2.5).ok).toBe(false);

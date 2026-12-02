@@ -26,11 +26,13 @@
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/nodemailer": "^8.0.2",
     "chess.js": "^1.4.0",
     "clsx": "^2.1.1",
     "esbuild": "^0.28.2",
     "lucide-react": "^1.70.0",
     "next": "16.4.5",
+    "nodemailer": "^10.6.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "sharp": "^0.35.5",

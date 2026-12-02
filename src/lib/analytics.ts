@@ -1,12 +1,13 @@
 import { MatchStatus, Prisma } from "@/generated/prisma-client";
+import { isIP } from "node:net";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings/service";
 
 /**
  * Mesure d'audience interne, sobre et respectueuse :
  *  - liste fermée d'événements (aucune collecte libre) ;
- *  - ni adresse IP, ni agent utilisateur, ni empreinte : seulement la classe
- *    d'appareil (mobile/tablette/ordinateur) et le mode « application installée » ;
+ *  - les événements n'enregistrent ni adresse IP, ni agent utilisateur, ni
+ *    empreinte ; les ouvertures sont agrégées séparément par IP pour l'admin ;
  *  - propriétés limitées à quelques clés courtes ;
  *  - purge automatique au-delà de la durée de conservation.
  * Les indicateurs de jeu (parties, tournois, amis, Premium) sont calculés
@@ -95,9 +96,30 @@ export async function trackServer(name: string, userId: string | null, props?: R
   }
 }
 
+/** Retourne une adresse cliente exploitable, sans stocker une valeur inconnue. */
+export function clientIp(request: Request): string | null {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const real = request.headers.get("x-real-ip")?.trim();
+  return [forwarded, real].find((candidate): candidate is string => Boolean(candidate && isIP(candidate))) ?? null;
+}
+
+/** Agrège les ouvertures par adresse IP pour le tableau de bord administrateur. */
+export async function recordAppOpen(ip: string): Promise<void> {
+  const now = new Date();
+  await prisma.appOpenByIP.upsert({
+    where: { ip },
+    update: { count: { increment: 1 }, lastAt: now },
+    create: { ip, count: 1, firstAt: now, lastAt: now },
+  });
+}
+
 export async function purgeOldEvents() {
   const days = (await getSettings(["analytics.retentionDays"] as const))["analytics.retentionDays"];
-  const { count } = await prisma.analyticsEvent.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - days * 86_400_000) } } });
+  const cutoff = new Date(Date.now() - days * 86_400_000);
+  const [{ count }] = await Promise.all([
+    prisma.analyticsEvent.deleteMany({ where: { createdAt: { lt: cutoff } } }),
+    prisma.appOpenByIP.deleteMany({ where: { lastAt: { lt: cutoff } } }),
+  ]);
   return count;
 }
 
@@ -124,7 +146,11 @@ async function eventCounts(since: Date) {
 }
 
 export async function computeKpis(now = new Date()) {
-  await purgeOldEvents().catch(() => 0);
+  try {
+    await purgeOldEvents();
+  } catch (error) {
+    console.error("Purge des données d'audience impossible :", error);
+  }
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const d7 = new Date(now.getTime() - 7 * DAY);
@@ -136,7 +162,7 @@ export async function computeKpis(now = new Date()) {
     signups7, signups30, totalUsers, dau, wau, mau,
     games30, aborted30, resigned30,
     tournamentJoins30, friendships, premiumActive, premiumActivated30, premiumExpired30,
-    events30, sessionAgg, standaloneOpens, opens30,
+    events30, sessionAgg, standaloneOpens, opens30, ipOpenStats, ipOpenRows,
   ] = await Promise.all([
     prisma.user.count({ where: { createdAt: { gte: d7 } } }),
     prisma.user.count({ where: { createdAt: { gte: d30 } } }),
@@ -156,6 +182,12 @@ export async function computeKpis(now = new Date()) {
     prisma.analyticsEvent.aggregate({ where: { name: "session_time", createdAt: { gte: d30 } }, _count: { _all: true } }),
     prisma.analyticsEvent.count({ where: { name: "app_open", standalone: true, createdAt: { gte: d30 } } }),
     prisma.analyticsEvent.count({ where: { name: "app_open", createdAt: { gte: d30 } } }),
+    prisma.appOpenByIP.aggregate({ _count: { _all: true }, _sum: { count: true } }),
+    prisma.appOpenByIP.findMany({
+      orderBy: [{ count: "desc" }, { lastAt: "desc" }],
+      take: 100,
+      select: { ip: true, count: true, firstAt: true, lastAt: true },
+    }),
   ]);
 
   const sessionSeconds = await prisma.$queryRaw<{ avg: number | null }[]>(Prisma.sql`
@@ -212,6 +244,11 @@ export async function computeKpis(now = new Date()) {
       accepted30: events30.pwa_install_accepted ?? 0,
       installed30: events30.pwa_installed ?? 0,
       standaloneShare30: pct(standaloneOpens, opens30),
+    },
+    ipOpens: {
+      uniqueIps: ipOpenStats._count._all,
+      totalOpens: ipOpenStats._sum.count ?? 0,
+      byIp: ipOpenRows,
     },
     featureUsage30: events30,
     experiments: experiments.map((e) => ({ experiment: e.experiment, variant: e.variant, event: e.name, count: e._count._all })),

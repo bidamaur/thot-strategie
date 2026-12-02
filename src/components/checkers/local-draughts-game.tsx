@@ -125,6 +125,7 @@ export function LocalDraughtsGame({
   const boardPrefs = useBoardPrefs();
   const moveSeqRef = useRef(0);
   const boardZoneRef = useBoardTouchGuard();
+  const skipNextMotionRef = useRef(false);
 
   const legalMoves = useMemo(
     () => getLegalDraughtsMoves(position),
@@ -166,6 +167,7 @@ export function LocalDraughtsGame({
           endsAt(candidate, to),
       );
       if (move) {
+        skipNextMotionRef.current = true;
         playMove(move);
         return;
       }
@@ -269,8 +271,12 @@ export function LocalDraughtsGame({
 
   const boardSize = position.board.length;
   const motionCandidate = useMemo(
-    () =>
-      lastMove
+    () => {
+      if (skipNextMotionRef.current) {
+        skipNextMotionRef.current = false;
+        return null;
+      }
+      return lastMove
         ? planDraughtsMove({
             id: `ia:${lastMove.seq}`,
             move: lastMove.move,
@@ -281,7 +287,8 @@ export function LocalDraughtsGame({
             toDisplay: ({ row, col }) =>
               flipped ? { r: boardSize - 1 - row, c: boardSize - 1 - col } : { r: row, c: col },
           })
-        : null,
+        : null;
+    },
     [lastMove, flipped, boardSize],
   );
   const motion = usePieceMotion(

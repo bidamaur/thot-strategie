@@ -57,7 +57,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
-        <link rel="manifest" href="/manifest.json" />
         {/* Thème du plateau appliqué avant l'affichage (préférence enregistrée sur l'appareil). */}
         <script dangerouslySetInnerHTML={{ __html: BOARD_PREFS_BOOT_SCRIPT }} />
       </head>

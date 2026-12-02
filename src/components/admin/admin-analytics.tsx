@@ -11,6 +11,11 @@ interface Kpis {
   engagement: { tournamentJoins30: number; friendsPerUser: number; avgSessionSeconds: number | null; sessionsMeasured: number };
   premium: { active: number; activated30: number; conversionRate30: number | null; expiredNotRenewed30: number; pageViews30: number; ctaClicks30: number };
   pwa: { promptsShown30: number; accepted30: number; installed30: number; standaloneShare30: number | null };
+  ipOpens: {
+    uniqueIps: number;
+    totalOpens: number;
+    byIp: { ip: string; count: number; firstAt: string; lastAt: string }[];
+  };
   featureUsage30: Record<string, number>;
   experiments: { experiment: string | null; variant: string | null; event: string; count: number }[];
 }
@@ -72,7 +77,7 @@ export function AdminAnalytics() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Audience et conversion</h2>
-          <p className="text-xs text-ink-muted">30 derniers jours sauf mention · données anonymisées, conservation limitée (Paramètres › Mesure d’audience)</p>
+          <p className="text-xs text-ink-muted">30 derniers jours sauf mention · ouvertures par IP accessibles aux administrateurs et purgées selon la rétention configurée.</p>
         </div>
         <button type="button" className="btn btn-ghost" onClick={load} disabled={loading}><RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Actualiser</button>
       </div>
@@ -87,6 +92,40 @@ export function AdminAnalytics() {
           <Tile label="Retour à 7 jours" value={n(data.retention.rateD7, " %")} hint={`${n(data.retention.returnedD7)} sur ${n(data.retention.cohort)} inscrits il y a 8 à 14 j`} />
           <Tile label="Durée moyenne de visite" value={data.engagement.avgSessionSeconds ? `${Math.round(data.engagement.avgSessionSeconds / 60)} min` : "—"} hint={`${n(data.engagement.sessionsMeasured)} visites mesurées`} />
         </div>
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="eyebrow">Ouvertures par adresse IP</h3>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Tile label="Adresses IP observées" value={n(data.ipOpens.uniqueIps)} />
+          <Tile label="Ouvertures enregistrées" value={n(data.ipOpens.totalOpens)} />
+        </div>
+        {data.ipOpens.byIp.length === 0 ? (
+          <p className="text-sm text-ink-muted">Aucune ouverture enregistrée par IP.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-line">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead className="text-xs text-ink-muted">
+                <tr className="border-b border-line">
+                  <th className="px-4 py-2 text-left">Adresse IP</th>
+                  <th className="px-3 py-2 text-right">Ouvertures</th>
+                  <th className="px-3 py-2 text-left">Première</th>
+                  <th className="px-3 py-2 text-left">Dernière</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.ipOpens.byIp.map((entry) => (
+                  <tr key={entry.ip} className="border-b border-line last:border-0">
+                    <td className="px-4 py-2 font-mono text-xs">{entry.ip}</td>
+                    <td className="tabular px-3 py-2 text-right">{n(entry.count)}</td>
+                    <td className="px-3 py-2 text-xs">{new Date(entry.firstAt).toLocaleString("fr-FR")}</td>
+                    <td className="px-3 py-2 text-xs">{new Date(entry.lastAt).toLocaleString("fr-FR")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="space-y-2">

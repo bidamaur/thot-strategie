@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { recordClientEvents, type IncomingEvent } from "@/lib/analytics";
+import { clientIp, recordAppOpen, recordClientEvents, type IncomingEvent } from "@/lib/analytics";
 import { getRequestUser } from "@/lib/auth/session";
 
 // Garde-fou simple contre l'envoi en masse (par processus).
@@ -25,7 +25,12 @@ export async function POST(request: Request) {
   const key = user?.id ?? (typeof body.events[0]?.anonId === "string" ? String(body.events[0].anonId) : "anon");
   if (!allow(key)) return new NextResponse(null, { status: 204 });
   try {
-    await recordClientEvents(body.events, user?.id ?? null);
+    const events = body.events.slice(0, 20);
+    const stored = await recordClientEvents(events, user?.id ?? null);
+    if (stored > 0 && events.some((event) => event?.name === "app_open")) {
+      const ip = clientIp(request);
+      if (ip) await recordAppOpen(ip);
+    }
   } catch (error) {
     console.error("Mesure d'audience :", error);
   }

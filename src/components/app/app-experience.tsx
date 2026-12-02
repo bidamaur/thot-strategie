@@ -92,7 +92,7 @@ function postEngagement(body: Record<string, unknown>) {
 export function AppExperience() {
   const pathname = usePathname() ?? "/";
   const [prompt, setPrompt] = useState<Prompt | null>(null);
-  const [install, setInstall] = useState<null | { mode: "native" | "ios" | "help"; variant: string | null; message: string }>(null);
+  const [install, setInstall] = useState<null | { mode: "native" | "ios" | "help" | "secure"; variant: string | null; message: string }>(null);
   const [updateReady, setUpdateReady] = useState(false);
   const deferred = useRef<BeforeInstallPromptEvent | null>(null);
   const loggedIn = useRef(false);
@@ -177,6 +177,15 @@ export function AppExperience() {
     const cfg = config.current;
     const message = cfg?.message ?? "Installez l'application sur votre appareil.";
     if (isStandalone()) return false;
+    if (!window.isSecureContext) {
+      if (!manual) return false;
+      setInstall({
+        mode: "secure",
+        variant: null,
+        message: "L'installation sur l'écran d'accueil nécessite une connexion HTTPS sécurisée.",
+      });
+      return true;
+    }
     if (deferred.current) {
       setInstall({ mode: "native", variant: manual ? null : variantOf("install_prompt"), message });
       track("pwa_install_prompt_shown", { manual }, { id: "install_prompt", variant: manual ? null : variantOf("install_prompt") });
@@ -340,7 +349,7 @@ export function AppExperience() {
         </div>
       )}
 
-      {install && (!inQuiet || install.mode === "help") && (
+      {install && (!inQuiet || install.mode === "help" || install.mode === "secure") && (
         <div
           role="dialog"
           aria-label="Installer l'application"
@@ -367,14 +376,19 @@ export function AppExperience() {
                   Dans Chrome ou Edge : menu ⋮ puis « Installer Thot ». Sur Android : menu ⋮ puis « Ajouter à l’écran d’accueil ». Votre navigateur actuel ne propose pas l’installation automatique.
                 </p>
               )}
+              {install.mode === "secure" && (
+                <p className="mt-2 text-xs text-ink-soft">
+                  Ouvrez Thot avec son adresse HTTPS pour installer l’application sur Android ou iPhone.
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {install.mode === "native" && (
                   <button type="button" className="btn btn-primary min-h-0 px-3 py-1.5" onClick={() => void acceptInstall()}>
                     <Download size={14} /> Installer
                   </button>
                 )}
-                <button type="button" className="btn btn-ghost min-h-0 px-3 py-1.5" onClick={() => (install.mode === "help" ? setInstall(null) : dismissInstall())}>
-                  {install.mode === "ios" ? "J’ai compris" : install.mode === "help" ? "Fermer" : "Pas maintenant"}
+                <button type="button" className="btn btn-ghost min-h-0 px-3 py-1.5" onClick={() => (install.mode === "help" || install.mode === "secure" ? setInstall(null) : dismissInstall())}>
+                  {install.mode === "ios" ? "J’ai compris" : install.mode === "help" || install.mode === "secure" ? "Fermer" : "Pas maintenant"}
                 </button>
               </div>
             </div>

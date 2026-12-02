@@ -14,7 +14,9 @@ import {
   History,
   LoaderCircle,
   LogOut,
+  Maximize2,
   MessageCircle,
+  Minimize2,
   Send,
   Settings2,
   Swords,
@@ -241,7 +243,12 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const [timeModalOpen, setTimeModalOpen] = useState(false);
   const [betModalOpen, setBetModalOpen] = useState(false);
   const [proposalsMenuOpen, setProposalsMenuOpen] = useState(false);
+  const [proposeTimeModalOpen, setProposeTimeModalOpen] = useState(false);
+  const [proposeBetModalOpen, setProposeBetModalOpen] = useState(false);
+  const [betProposalAmount, setBetProposalAmount] = useState("");
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth < 1024);
+  const [boardFullscreen, setBoardFullscreen] = useState(false);
+  const boardFullscreenRef = useRef<HTMLDivElement>(null);
   // Dernier message chat affiché en bulle éphémère au-dessus du board (3 s).
   const [lastChatAnnounce, setLastChatAnnounce] = useState<{ id: string; text: string; from: string; ts: number } | null>(null);
   const chatAnnounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -269,6 +276,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const chatViewport = useVisualViewport(chatOpen);
 
   useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setBoardFullscreen(false);
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  useEffect(() => {
     matchRef.current = match;
   }, [match]);
 
@@ -279,6 +294,27 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     chatInputRef.current?.focus({ preventScroll: true });
     const list = chatContainerRef.current;
     if (list) list.scrollTop = list.scrollHeight;
+  }, []);
+
+  const enterBoardFullscreen = useCallback(() => {
+    if (!isMobile) return;
+    setProposalsMenuOpen(false);
+    setBoardFullscreen(true);
+    const boardContainer = boardFullscreenRef.current;
+    if (boardContainer?.requestFullscreen) {
+      void boardContainer.requestFullscreen().catch((fullscreenError: unknown) => {
+        console.error("Plein écran natif indisponible, affichage mobile conservé :", fullscreenError);
+      });
+    }
+  }, [isMobile]);
+
+  const exitBoardFullscreen = useCallback(() => {
+    setBoardFullscreen(false);
+    if (document.fullscreenElement === boardFullscreenRef.current) {
+      void document.exitFullscreen().catch((fullscreenError: unknown) => {
+        console.error("Impossible de quitter le plein écran natif :", fullscreenError);
+      });
+    }
   }, []);
   const betAmountInputRef = useRef<HTMLInputElement | null>(null);
   const counterBetAmountInputRef = useRef<HTMLInputElement | null>(null);
@@ -1295,7 +1331,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         {showTimeTools && timeProposal === null && (
           <button
             type="button"
-            onClick={() => { setProposalsMenuOpen(false); }}
+            onClick={() => { setProposalsMenuOpen(false); setProposeTimeModalOpen(true); }}
             className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm rounded-lg hover:bg-surface-2 text-ink"
             disabled={!socketConnected || pendingAction}
           >
@@ -1307,7 +1343,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         {showFriendlyStake && match.moves.length === 0 && (
           <button
             type="button"
-            onClick={() => { setProposalsMenuOpen(false); }}
+            onClick={() => { setProposalsMenuOpen(false); setProposeBetModalOpen(true); }}
             className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm rounded-lg hover:bg-surface-2 text-ink"
             disabled={
               !socketConnected ||
@@ -1333,37 +1369,122 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       </div>
     ) : null;
 
-  const drawOfferPanel =
-    match.status === "IN_PROGRESS" && match.drawOfferById ? (
-      match.drawOfferById === match.playerId ? (
-        <p role="status" className="card-muted px-3 py-2 text-sm text-gold">
-          Proposition de nulle envoyée…
-        </p>
-      ) : (
-        <div className="card-muted flex items-center justify-between gap-2 px-3 py-2">
-          <p className="text-sm text-gold">Nulle proposée</p>
+      {/* Mobile : modal proposition de cadence (joueur) */}
+      {isMobile && proposeTimeModalOpen && match?.status === "IN_PROGRESS" && match.moves.length === 0 && mode === "CASUAL" && (
+        <Modal title="Choisir la cadence" onClose={() => setProposeTimeModalOpen(false)} wide>
+          <p className="mb-4 text-sm text-ink">
+            Sélectionnez le temps de réflexion par joueur.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[3, 5, 10, 15].map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                onClick={() => {
+                  socketRef.current?.emit("propose_time", { matchId: match.matchId, minutes });
+                  setProposeTimeModalOpen(false);
+                }}
+                className={`btn min-h-0 px-3 py-2 text-sm ${minutes === 15 ? "btn-primary" : "btn-ghost"}`}
+              >
+                {minutes} min
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setProposeTimeModalOpen(false)}
+            className="mt-3 btn btn-ghost w-full shrink-0"
+          >
+            Annuler
+          </button>
+        </Modal>
+      )}
+
+      {/* Mobile : modal défi en points (joueur) */}
+      {isMobile && proposeBetModalOpen && match?.status === "IN_PROGRESS" && match.moves.length === 0 && (
+        <Modal title="Défi en points" onClose={() => setProposeBetModalOpen(false)} wide>
+          <p className="mb-4 text-sm text-ink">
+            Votre solde :{" "}
+            {typeof match.pointsBalance === "number" ? match.pointsBalance.toString() : "–"} pts
+          </p>
+          <div className="mb-3">
+            <input
+              type="number"
+              min="1"
+              placeholder="Montant en pts"
+              ref={betAmountInputRef}
+              defaultValue={betProposalAmount}
+              onChange={(e) => setBetProposalAmount(e.target.value.replace(/\D/g, ""))}
+              className="field w-full"
+              disabled={!socketConnected || pendingAction}
+            />
+          </div>
+          {typeof match.pointsBalance === "number" && match.pointsBalance < 1 && (
+            <p className="mb-3 text-xs text-danger">Solde insuffisant pour proposer un défi.</p>
+          )}
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={!socketConnected || pendingAction}
-              onClick={() => respondToDrawOffer(true)}
-              className="btn btn-primary min-h-0 px-3 py-1.5"
+              onClick={() => {
+                const amount = Number(betProposalAmount || betAmountInputRef.current?.value || 0);
+                if (!Number.isInteger(amount) || amount < 1) return;
+                proposeBet(amount);
+                setProposeBetModalOpen(false);
+                setBetProposalAmount("");
+              }}
+              disabled={
+                !socketConnected ||
+                pendingAction ||
+                typeof match.pointsBalance !== "number" ||
+                match.pointsBalance < 1
+              }
+              className="btn btn-primary flex-1"
             >
-              <Check className="size-4" /> Accepter
+              Proposer
             </button>
             <button
               type="button"
-              disabled={!socketConnected || pendingAction}
-              onClick={() => respondToDrawOffer(false)}
-              className="btn btn-ghost min-h-0 px-3 py-1.5"
-              aria-label="Refuser la nulle"
+              onClick={() => { setProposeBetModalOpen(false); }}
+              className="btn btn-ghost flex-1"
             >
-              <X className="size-4" />
+              Annuler
             </button>
           </div>
-        </div>
-      )
-    ) : null;
+        </Modal>
+      )}
+
+      {/* Mobile : modal proposition de cadence (adversaire) */}
+      const drawOfferPanel =
+        match.status === "IN_PROGRESS" && match.drawOfferById ? (
+          match.drawOfferById === match.playerId ? (
+            <p role="status" className="card-muted px-3 py-2 text-sm text-gold">
+              Proposition de nulle envoyée…
+            </p>
+          ) : (
+            <div className="card-muted flex items-center justify-between gap-2 px-3 py-2">
+              <p className="text-sm text-gold">Nulle proposée</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={!socketConnected || pendingAction}
+                  onClick={() => respondToDrawOffer(true)}
+                  className="btn btn-primary min-h-0 px-3 py-1.5"
+                >
+                  <Check className="size-4" /> Accepter
+                </button>
+                <button
+                  type="button"
+                  disabled={!socketConnected || pendingAction}
+                  onClick={() => respondToDrawOffer(false)}
+                  className="btn btn-ghost min-h-0 px-3 py-1.5"
+                  aria-label="Refuser la nulle"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            </div>
+          )
+        ) : null;
 
   const playerStrip = (who: "self" | "opponent") => {
     const isSelf = who === "self";
@@ -1466,7 +1587,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
             {gameName}
             {match.gameType === "CHECKERS" ? (match.draughtsVariant === "ENGLISH" ? " 8×8" : " 10×10") : ""}
             {" · "}
-            {match.timeControlMinutes ? `${match.timeControlMinutes} min` : "sans pendule"}
+            {match.timeControlMinutes ?? 15} min
           </span>
           {match.tournamentId && (
             <Link href={`/tournois/${encodeURIComponent(match.tournamentId)}`} className="shrink-0 text-accent" aria-label="Voir le tournoi">
@@ -1476,6 +1597,11 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           <button type="button" onClick={() => setSettingsOpen(true)} className="ml-auto shrink-0 rounded-lg p-1 text-ink-muted hover:text-ink" aria-label="Réglages du plateau">
             <Settings2 className="size-4" />
           </button>
+          {isMobile && (
+            <button type="button" onClick={enterBoardFullscreen} className="shrink-0 rounded-lg p-1 text-ink-muted hover:text-ink" aria-label="Afficher le plateau en plein écran">
+              <Maximize2 className="size-4" />
+            </button>
+          )}
           <span className="shrink-0" aria-label={socketConnected ? "Connecté" : "Reconnexion en cours"}>
             {socketConnected ? <Wifi className="size-3.5 text-accent" /> : <WifiOff className="size-3.5 animate-pulse text-danger" />}
           </span>
@@ -1539,12 +1665,33 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           </div>
         )}
 
-        <div className="board-fit relative">
+        <div
+          ref={boardFullscreenRef}
+          className={
+            boardFullscreen
+              ? "fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col items-center justify-center bg-surface px-2 pt-[calc(env(safe-area-inset-top)+3.5rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
+              : "board-fit relative"
+          }
+        >
+          {boardFullscreen && (
+            <button
+              type="button"
+              onClick={exitBoardFullscreen}
+              className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 inline-flex min-h-10 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 text-sm text-ink shadow-lg"
+              aria-label="Quitter le plein écran du plateau"
+            >
+              <Minimize2 className="size-4" />
+              Fermer
+            </button>
+          )}
           <div
             ref={boardZoneRef}
             className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-1 sm:p-2 rounded-md border-[3px] border-board-frame shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:rounded-xl sm:border-[6px]"
             style={{
               gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
+              ...(boardFullscreen
+                ? { width: "min(calc(100vw - 1rem), calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 4.5rem))" }
+                : {}),
             }}
           >
             {match.gameType === "CHESS" && chessGame &&
@@ -1805,7 +1952,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
             )}
           </p>
           <p className="mt-0.5 text-xs text-ink-muted">
-            {match.timeControlMinutes ? `${match.timeControlMinutes} min par joueur` : "Sans pendule"}
+            {match.timeControlMinutes ?? 15} min par joueur
             {" · "}
             {mode === "MONEY"
               ? "points argent uniquement"

@@ -29,6 +29,9 @@ import { getMedalEmoji, getMedalLabel } from "@/lib/medals";
 interface UserProfile {
   id: string;
   username: string;
+  name?: string | null;
+  email?: string | null;
+  age?: number | null;
   isAdmin: boolean;
   isPremium: boolean;
   pointsFree: number;
@@ -57,7 +60,12 @@ function formatCfa(value: string): string {
 export function DashboardClient() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [age, setAge] = useState("");
   const [password, setPassword] = useState("");
+  const [activationEmail, setActivationEmail] = useState("");
+  const [activationCode, setActivationCode] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [country, setCountry] = useState("");
   const [city, setCity] = useState("");
@@ -68,6 +76,7 @@ export function DashboardClient() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
   const [savingPreference, setSavingPreference] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   // Le formulaire de profil est replié : l'accueil sert d'abord à jouer.
@@ -128,22 +137,37 @@ export function DashboardClient() {
   async function handleContinue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setAuthNotice("");
     setSubmitting(true);
 
     try {
       const response = await fetch(
         authMode === "register" ? "/api/auth/register" : "/api/auth/login",
         {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            authMode === "register"
+              ? { name, username, email, country, city, age, password }
+              : { identifier: email, password },
+          ),
         },
       );
       const data = (await response.json()) as {
         user?: UserProfile;
         error?: string;
+        requiresEmailActivation?: boolean;
+        email?: string;
+        message?: string;
       };
 
+      if (data.requiresEmailActivation) {
+        setActivationEmail(data.email ?? email);
+        setActivationCode("");
+        setPassword("");
+        setAuthNotice(data.message ?? "Saisissez le code envoyé par e-mail.");
+        return;
+      }
       if (!response.ok || !data.user) {
         throw new Error(data.error ?? "Impossible de vous connecter.");
       }
@@ -153,6 +177,9 @@ export function DashboardClient() {
         data.user.draughtsVariant,
       );
       setProfile(data.user);
+      setUsername(data.user.username);
+      setActivationEmail("");
+      setActivationCode("");
       setCountry(data.user.country ?? "");
       setCity(data.user.city ?? "");
       setNeighborhood(data.user.neighborhood ?? "");
@@ -164,6 +191,41 @@ export function DashboardClient() {
           ? caughtError.message
           : "Une erreur inattendue est survenue.",
       );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleVerifyEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setAuthNotice("");
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: activationEmail, code: activationCode }),
+      });
+      const data = (await response.json()) as { user?: UserProfile; error?: string };
+      if (!response.ok || !data.user) {
+        throw new Error(data.error ?? "Impossible de confirmer l'adresse e-mail.");
+      }
+      setProfile(data.user);
+      setActivationEmail("");
+      setActivationCode("");
+      window.localStorage.setItem(
+        "thot-strategie-draughts-variant",
+        data.user.draughtsVariant,
+      );
+      setCountry(data.user.country ?? "");
+      setCity(data.user.city ?? "");
+      setUsername(data.user.username);
+      setNeighborhood(data.user.neighborhood ?? "");
+      setAvatar(data.user.avatar ?? null);
+      window.dispatchEvent(new Event("thot:auth-changed"));
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "Impossible de confirmer l'adresse e-mail.");
     } finally {
       setSubmitting(false);
     }
@@ -343,7 +405,7 @@ export function DashboardClient() {
             <p className="mt-6 max-w-lg text-base leading-7 text-white/55">
               {profile
                 ? "Retrouvez votre espace de jeu, suivez votre classement et préparez votre prochaine partie."
-                : "Jouez gratuitement aux dames et aux échecs contre de vrais adversaires, participez à des tournois et rejoignez des clubs. Inscription en quelques secondes, sans e-mail."}
+                : "Jouez gratuitement aux dames et aux échecs contre de vrais adversaires, participez à des tournois et rejoignez des clubs. Une adresse e-mail valide est demandée à l'inscription."}
             </p>
 
             {loading ? (
@@ -588,6 +650,56 @@ export function DashboardClient() {
                   </span>
                 </Link>
               </section>
+            ) : activationEmail ? (
+              <form
+                onSubmit={handleVerifyEmail}
+                className="mt-10 max-w-xl rounded-3xl border border-white/10 bg-white/[0.045] p-6 shadow-2xl shadow-black/20 backdrop-blur sm:p-8"
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <UserRound size={17} className="text-emerald-200" />
+                  Confirmer votre adresse e-mail
+                </div>
+                <p className="mt-2 text-sm leading-6 text-white/55">
+                  Un code à 6 chiffres a été envoyé à <strong>{activationEmail}</strong>. Il est valable 24 heures.
+                </p>
+                <label htmlFor="activation-code" className="mb-2 mt-6 block text-xs font-medium text-white/55">
+                  Code d&apos;activation
+                </label>
+                <input
+                  id="activation-code"
+                  name="activation-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                  value={activationCode}
+                  onChange={(event) => setActivationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-center font-mono text-lg tracking-[0.35em] outline-none focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-300 px-5 py-3 text-sm font-semibold text-accent-ink transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submitting ? <LoaderCircle className="animate-spin" size={17} /> : <ArrowRight size={17} />}
+                  Confirmer et accéder à la plateforme
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivationEmail("");
+                    setActivationCode("");
+                    setAuthMode("login");
+                    setAuthNotice("");
+                    setError("");
+                  }}
+                  className="mt-4 w-full text-center text-sm text-emerald-100/70 hover:text-emerald-100"
+                >
+                  Retour à la connexion
+                </button>
+              </form>
             ) : (
               <form
                 onSubmit={handleContinue}
@@ -601,30 +713,98 @@ export function DashboardClient() {
                 </div>
                 <p className="mt-2 text-sm leading-6 text-white/45">
                   {authMode === "login"
-                    ? "Connectez-vous avec votre pseudo et votre mot de passe."
-                    : "Choisissez un pseudo unique et un mot de passe d’au moins 8 caractères."}
+                    ? "Connectez-vous avec votre adresse e-mail et votre mot de passe."
+                    : "Renseignez votre identité, une adresse e-mail valide et un mot de passe d’au moins 8 caractères."}
                 </p>
+                {authMode === "register" && (
+                  <>
+                    <label htmlFor="register-name" className="mb-2 mt-6 block text-xs font-medium text-white/55">
+                      Nom complet
+                    </label>
+                    <input
+                      id="register-name"
+                      name="name"
+                      autoComplete="name"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
+                    />
+                  </>
+                )}
                 <label
-                  htmlFor="username"
+                  htmlFor={authMode === "login" ? "login-email" : "username"}
                   className="mb-2 mt-6 block text-xs font-medium text-white/55"
                 >
-                  Pseudo
+                  {authMode === "login" ? "Adresse e-mail ou pseudo (anciens comptes)" : "Pseudo"}
                 </label>
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <input
-                    id="username"
-                    name="username"
-                    autoComplete="username"
+                    id={authMode === "login" ? "login-email" : "username"}
+                    name={authMode === "login" ? "email" : "username"}
+                    type="text"
+                    autoComplete={authMode === "login" ? "username" : "nickname"}
                     required
-                    minLength={3}
-                    maxLength={24}
-                    pattern="[A-Za-z0-9_]{3,24}"
-                    value={username}
-                    onChange={(event) => setUsername(event.target.value)}
-                    placeholder="Ex. joueur_01"
+                    minLength={authMode === "register" ? 3 : undefined}
+                    maxLength={authMode === "register" ? 24 : 254}
+                    pattern={authMode === "register" ? "[A-Za-z0-9_]{3,24}" : undefined}
+                    value={authMode === "login" ? email : username}
+                    onChange={(event) => authMode === "login" ? setEmail(event.target.value) : setUsername(event.target.value)}
+                    placeholder={authMode === "login" ? "vous@exemple.com" : "Ex. joueur_01"}
                     className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition placeholder:text-white/25 focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
                   />
                 </div>
+                {authMode === "register" && (
+                  <>
+                    <label htmlFor="register-email" className="mb-2 mt-5 block text-xs font-medium text-white/55">
+                      Adresse e-mail personnelle
+                    </label>
+                    <input
+                      id="register-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      maxLength={254}
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="vous@exemple.com"
+                      className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition placeholder:text-white/25 focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
+                    />
+                    <div className="mt-5 space-y-2 text-xs font-medium text-white/55">
+                      <label htmlFor="register-country">Pays</label>
+                      <CountrySelect id="register-country" value={country} onChange={setCountry} />
+                    </div>
+                    <label htmlFor="register-city" className="mb-2 mt-5 block text-xs font-medium text-white/55">
+                      Ville
+                    </label>
+                    <input
+                      id="register-city"
+                      name="city"
+                      autoComplete="address-level2"
+                      required
+                      maxLength={80}
+                      value={city}
+                      onChange={(event) => setCity(event.target.value)}
+                      className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
+                    />
+                    <label htmlFor="register-age" className="mb-2 mt-5 block text-xs font-medium text-white/55">
+                      Âge <span className="text-white/35">(facultatif)</span>
+                    </label>
+                    <input
+                      id="register-age"
+                      name="age"
+                      type="number"
+                      min={13}
+                      max={120}
+                      value={age}
+                      onChange={(event) => setAge(event.target.value)}
+                      className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
+                    />
+                  </>
+                )}
                 <label
                   htmlFor="password"
                   className="mb-2 mt-5 block text-xs font-medium text-white/55"
@@ -657,11 +837,13 @@ export function DashboardClient() {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setError("");
+                    setAuthNotice("");
                     setAuthMode((current) =>
                       current === "login" ? "register" : "login",
-                    )
-                  }
+                    );
+                  }}
                   className="mt-4 w-full text-center text-sm text-emerald-100/70 hover:text-emerald-100"
                 >
                   {authMode === "login"
@@ -677,6 +859,11 @@ export function DashboardClient() {
                 className="mt-4 max-w-xl rounded-xl border border-red-300/20 bg-red-950/30 px-4 py-3 text-sm text-red-200"
               >
                 {error}
+              </p>
+            )}
+            {authNotice && (
+              <p role="status" className="mt-4 max-w-xl rounded-xl border border-emerald-300/20 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-100">
+                {authNotice}
               </p>
             )}
 

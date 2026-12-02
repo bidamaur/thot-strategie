@@ -13,6 +13,16 @@ model User {
   id                        String                        @id @default(cuid())
   email                     String?                       @unique
   username                  String                        @unique
+  name                      String?                       @db.VarChar(120)
+  age                       Int?
+  emailVerified             Boolean                       @default(false)
+  registrationCode          String?                       @db.VarChar(10)
+  registrationCodeExpires   DateTime?
+  passwordResetToken        String?                       @unique @db.VarChar(64)
+  passwordResetExpires      DateTime?
+  loginAttempts             Int                           @default(0)
+  lockedUntil               DateTime?
+  isEmailRequired           Boolean                       @default(false)
   isPremium                 Boolean                       @default(false)
   pointsFree                Float                         @default(0)
   walletReal                Decimal                       @default(0) @db.Decimal(12, 2)
@@ -107,6 +117,8 @@ model User {
   opponentScoresAsB         OpponentScore[]                 @relation("OpponentScorePlayerB")
   opponentScoreResetRequests OpponentScore[]                @relation("OpponentScoreResetRequester")
   opponentScoreResets       OpponentScoreReset[]
+  emailActivations          EmailActivation[]
+  passwordResets            PasswordReset[]
 }
 
 model UserSession {
@@ -1376,4 +1388,57 @@ model TournamentNotice {
 
   @@unique([tournamentId, userId, kind])
   @@index([tournamentId])
+}
+
+/// Ouvertures de l'application agrégées par adresse IP (audience admin).
+model AppOpenByIP {
+  id        String   @id @default(uuid()) @db.Uuid
+  ip        String   @db.VarChar(45)
+  count     Int      @default(1)
+  firstAt   DateTime @default(now())
+  lastAt    DateTime @default(now())
+  country   String?  @db.VarChar(80)
+  city      String?  @db.VarChar(80)
+
+  @@unique([ip])
+  @@index([lastAt])
+}
+
+/// Codes d'activation par e-mail et historique des envois.
+model EmailActivation {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String
+  code         String   @db.VarChar(10)
+  used         Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, code])
+  @@index([expiresAt])
+}
+
+/// Demandes de réinitialisation de mot de passe.
+model PasswordReset {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String
+  token        String   @unique @db.VarChar(64)
+  used         Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+/// Tentatives de connexion échouées (verrouillage temporaire après 3).
+model LoginAttempt {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?
+  ip        String   @db.VarChar(45)
+  success   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([ip, createdAt])
 }

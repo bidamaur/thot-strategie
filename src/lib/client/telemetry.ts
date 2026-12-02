@@ -11,6 +11,7 @@ import { assignVariant } from "@/lib/engagement/definitions";
 
 const ANON_KEY = "thot.anon";
 let enabled = true;
+let configured = false;
 let queue: Record<string, unknown>[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 let experiments: { id: string; variants: string[] }[] = [];
@@ -60,8 +61,15 @@ export function isStandalone(): boolean {
 
 export function configureTelemetry(options: { enabled: boolean; experiments: { id: string; variants: string[] }[] }) {
   const dnt = typeof navigator !== "undefined" && (navigator.doNotTrack === "1" || (window as Window & { doNotTrack?: string }).doNotTrack === "1");
+  configured = true;
   enabled = options.enabled && !dnt;
   experiments = options.experiments;
+  if (enabled && queue.length) flush();
+  else if (!enabled) {
+    queue = [];
+    if (timer) clearTimeout(timer);
+    timer = null;
+  }
 }
 
 /** Variante d'une expérience A/B active, stable pour ce navigateur ; null si inactive. */
@@ -73,6 +81,11 @@ export function variantOf(experimentId: string): string | null {
 function flush(useBeacon = false) {
   if (timer) clearTimeout(timer);
   timer = null;
+  if (!configured) return;
+  if (!enabled) {
+    queue = [];
+    return;
+  }
   if (!queue.length) return;
   const body = JSON.stringify({ events: queue });
   queue = [];
@@ -88,7 +101,7 @@ function flush(useBeacon = false) {
 }
 
 export function track(name: string, props?: Record<string, string | number | boolean>, experiment?: { id: string; variant: string | null }) {
-  if (!enabled || typeof window === "undefined") return;
+  if ((configured && !enabled) || typeof window === "undefined") return;
   queue.push({
     name,
     anonId: anonId(),
@@ -97,7 +110,7 @@ export function track(name: string, props?: Record<string, string | number | boo
     ...(experiment?.variant ? { experiment: experiment.id, variant: experiment.variant } : {}),
     ...(props ? { props } : {}),
   });
-  if (queue.length >= 10) flush();
+  if (configured && queue.length >= 10) flush();
   else if (!timer) timer = setTimeout(() => flush(), 4000);
 }
 

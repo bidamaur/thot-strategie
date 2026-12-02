@@ -39,6 +39,7 @@ export type SettingCategory =
   | "freePlan"
   | "engagement"
   | "pwa"
+  | "accounts"
   | "analytics"
   | "ads";
 
@@ -106,9 +107,13 @@ export const SETTING_CATEGORIES: Record<
     label: "Application installable",
     description: "Nom, couleurs et proposition d'installation de l'application (ordinateur, Android, iPhone).",
   },
+  accounts: {
+    label: "Comptes et sécurité",
+    description: "Inscription et confirmation des adresses e-mail.",
+  },
   analytics: {
     label: "Mesure d'audience",
-    description: "Indicateurs anonymisés (aucune adresse IP ni empreinte de navigateur), conservation limitée et tests A/B.",
+    description: "Mesure interne avec ouvertures agrégées par adresse IP (administrateurs uniquement), rétention limitée et tests A/B.",
   },
   ads: {
     label: "Publicité",
@@ -611,8 +616,9 @@ export const SETTING_DEFINITIONS = [
   { key: "pwa.installPromptCooldownDays", category: "pwa", type: "number", default: 21, min: 1, max: 365, integer: true, label: "Délai avant de reproposer après un refus", unit: "jours" },
   { key: "pwa.installPromptMaxDismissals", category: "pwa", type: "number", default: 2, min: 1, max: 10, integer: true, label: "Refus après lesquels on ne propose plus" },
   { key: "pwa.installMessage", category: "pwa", type: "string", default: "Installez Thot sur votre écran d'accueil : ouverture instantanée, plein écran, sans passer par le navigateur.", maxLength: 200, label: "Message de proposition d'installation" },
+  { key: "auth.emailActivationRequired", category: "accounts", type: "boolean", default: false, critical: true, label: "Exiger la confirmation de l'e-mail à l'inscription", description: "Désactivé par défaut. Si activé, un code envoyé par e-mail doit être saisi avant la première connexion." },
   // ── Mesure d'audience ────────────────────────────────────────────────
-  { key: "analytics.enabled", category: "analytics", type: "boolean", default: true, label: "Mesure d'audience interne", description: "Événements anonymisés stockés sur vos serveurs (aucun service tiers). Les navigateurs « Ne pas suivre » sont respectés." },
+  { key: "analytics.enabled", category: "analytics", type: "boolean", default: true, label: "Mesure d'audience interne", description: "Événements stockés sur vos serveurs et ouvertures agrégées par adresse IP (administrateurs uniquement, rétention limitée). Aucun service tiers ; les navigateurs « Ne pas suivre » sont respectés." },
   { key: "analytics.retentionDays", category: "analytics", type: "number", default: 180, min: 7, max: 730, integer: true, label: "Conservation des événements", unit: "jours" },
   { key: "analytics.experiments", category: "analytics", type: "json", default: DEFAULT_EXPERIMENTS, label: "Tests A/B", description: "Liste [{id, enabled, variants, description}]. Expériences branchées : premium_hero (A/B), install_prompt (banner/card)." },
   { key: "ads.enabled", category: "ads", type: "boolean", default: true, label: "Publicité active" },
