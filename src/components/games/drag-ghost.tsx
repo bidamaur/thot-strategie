@@ -9,7 +9,15 @@ import type { BoardDrag } from "./use-board-pointer-drag";
  * sous le doigt (ou le curseur). Rendue à la racine du document pour qu'aucun
  * conteneur (transformation, flou, défilement) ne puisse la décaler.
  */
-export function DragGhost({ drag, children }: { drag: BoardDrag | null; children: ReactNode }) {
+export function DragGhost({
+  drag,
+  children,
+  portalTarget,
+}: {
+  drag: BoardDrag | null;
+  children: ReactNode;
+  portalTarget?: HTMLElement | null;
+}) {
   if (!drag || typeof document === "undefined") return null;
   return createPortal(
     <div
@@ -25,6 +33,6 @@ export function DragGhost({ drag, children }: { drag: BoardDrag | null; children
     >
       {children}
     </div>,
-    document.body,
+    portalTarget ?? document.fullscreenElement ?? document.body,
   );
 }

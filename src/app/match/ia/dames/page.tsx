@@ -3,7 +3,7 @@ import { AiLevelLocked, AiTrialGate } from "@/components/games/ai-level-gate";
 import { Suspense } from "react";
 import { decideAiPage } from "@/lib/ai-training/page-access";
 import { parseDifficulty, parseFirstPlayer, type DraughtsVariant } from "@/lib/engine/game-settings";
-import { getSetting } from "@/lib/settings/service";
+import { getSetting, getSettings } from "@/lib/settings/service";
 
 const VARIANT_VALUES = new Set<DraughtsVariant>(["ENGLISH", "INTERNATIONAL"]);
 
@@ -45,10 +45,23 @@ async function DraughtsGame({
     );
   }
   const ownMoveAnimationsEnabled = await getSetting("match.ownMoveAnimationsEnabled");
+  const drawSettings = await getSettings([
+    "match.drawRepetitionEnabled",
+    "match.draughtsKingMovesDrawInternational",
+    "match.draughtsKingMovesDrawEnglish",
+    "match.draughtsEndgameDrawRules",
+  ] as const);
+  const drawRules = {
+    repetition: drawSettings["match.drawRepetitionEnabled"],
+    kingMovesInternational: drawSettings["match.draughtsKingMovesDrawInternational"],
+    kingMovesEnglish: drawSettings["match.draughtsKingMovesDrawEnglish"],
+    endgameRules: drawSettings["match.draughtsEndgameDrawRules"],
+  };
   const game = (
     <LocalDraughtsGame
       initialDifficulty={level}
       ownMoveAnimationsEnabled={ownMoveAnimationsEnabled}
+      drawRules={drawRules}
       initialVariant={selectedVariant}
       firstPlayer={parseFirstPlayer(first)}
       maxLevel={decision.maxLevel}

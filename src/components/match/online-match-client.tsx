@@ -248,7 +248,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const [betProposalAmount, setBetProposalAmount] = useState("");
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth < 1024);
   const [boardFullscreen, setBoardFullscreen] = useState(false);
-  const boardFullscreenRef = useRef<HTMLDivElement>(null);
+  const [boardFullscreenElement, setBoardFullscreenElement] = useState<HTMLDivElement | null>(null);
   // Dernier message chat affiché en bulle éphémère au-dessus du board (3 s).
   const [lastChatAnnounce, setLastChatAnnounce] = useState<{ id: string; text: string; from: string; ts: number } | null>(null);
   const chatAnnounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -300,22 +300,22 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     if (!isMobile) return;
     setProposalsMenuOpen(false);
     setBoardFullscreen(true);
-    const boardContainer = boardFullscreenRef.current;
+    const boardContainer = boardFullscreenElement;
     if (boardContainer?.requestFullscreen) {
       void boardContainer.requestFullscreen().catch((fullscreenError: unknown) => {
         console.error("Plein écran natif indisponible, affichage mobile conservé :", fullscreenError);
       });
     }
-  }, [isMobile]);
+  }, [boardFullscreenElement, isMobile]);
 
   const exitBoardFullscreen = useCallback(() => {
     setBoardFullscreen(false);
-    if (document.fullscreenElement === boardFullscreenRef.current) {
+    if (document.fullscreenElement === boardFullscreenElement) {
       void document.exitFullscreen().catch((fullscreenError: unknown) => {
         console.error("Impossible de quitter le plein écran natif :", fullscreenError);
       });
     }
-  }, []);
+  }, [boardFullscreenElement]);
   const betAmountInputRef = useRef<HTMLInputElement | null>(null);
   const counterBetAmountInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -358,18 +358,68 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   useEffect(() => {
     const socket: OnlineSocket = io({
       withCredentials: true,
+      // Reconnexion automatique après une perte de connexion (mobile : basculement
+      // Wi-Fi → données mobiles, mise en veille, passage en arrière-plan).
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1_000,
+      reconnectionDelayMax: 5_000,
+      // WebSocket en priorité, polling long en fallback.
+      transports: ["websocket", "polling"],
     });
     socketRef.current = socket;
+
+    let isRejoining = false;
+
+    const rejoinMatch = () => {
+      if (!matchId || isRejoining || !socket.connected) return;
+      isRejoining = true;
+      socket.emit("join_match", { matchId });
+      // Réessayer une fois si le join n'aboutit pas (serveur encore en train de traiter).
+      const retry = setTimeout(() => {
+        if (isRejoining) {
+          socket.emit("join_match", { matchId });
+        }
+      }, 1_500);
+      setTimeout(() => {
+        isRejoining = false;
+        clearTimeout(retry);
+      }, 3_000);
+    };
 
     socket.on("connect", () => {
       setSocketConnected(true);
       setError("");
-      socket.emit("join_match", { matchId });
+      rejoinMatch();
     });
     socket.on("disconnect", () => setSocketConnected(false));
+    socket.on("reconnect_attempt" as any, (attemptNumber: number) => {
+      setNetworkNotice(`Reconnexion (tentative ${attemptNumber})…`);
+    });
+    socket.on("reconnect" as any, () => {
+      setNetworkNotice("");
+      rejoinMatch();
+    });
+    socket.on("reconnect_failed" as any, () => {
+      setNetworkNotice("Impossible de se reconnecter. Vérifiez votre connexion.");
+    });
     socket.on("connect_error", () => {
       setError("Connexion refusée. Connectez-vous avec un compte joueur.");
     });
+
+    // Réintégrer automatiquement la partie lorsque la connexion réseau revient
+    // (passage en arrière-plan → premier plan, basculement Wi-Fi → 4G, etc.).
+    const handleOnline = () => {
+      if (!socket.connected) {
+        socket.connect();
+      } else if (matchId) {
+        rejoinMatch();
+      }
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", handleOnline);
+    }
+
     socket.on("server_error", ({ message, moveId }) => {
       if (moveId && pendingMoveIdRef.current === moveId) {
         pendingMoveIdRef.current = null;
@@ -667,6 +717,9 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     });
 
     return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("online", handleOnline);
+      }
       if (reconnectInterval) clearInterval(reconnectInterval);
       if (rematchTimeoutRef.current) {
         clearTimeout(rematchTimeoutRef.current);
@@ -1666,7 +1719,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         )}
 
         <div
-          ref={boardFullscreenRef}
+          ref={setBoardFullscreenElement}
           className={
             boardFullscreen
               ? "fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col items-center justify-center bg-surface px-2 pt-[calc(env(safe-area-inset-top)+3.5rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
@@ -1912,7 +1965,10 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         </div>
       )}
 
-        <DragGhost drag={drag}>
+        <DragGhost
+          drag={drag}
+          portalTarget={boardFullscreen ? boardFullscreenElement : null}
+        >
           {match.gameType === "CHECKERS"
             ? renderDraughtsGhost({ color: match.playerColor, king: drag?.piece === "♛" })
             : <span className={CHESS_GLYPH}>{drag?.piece}</span>}

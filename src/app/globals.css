@@ -442,3 +442,41 @@ html[data-board-coords="off"] .board-coord {
   user-select: text;
   -webkit-touch-callout: default;
 }
+
+/* ─── Optimisations iOS / PWA installée ───────────────────────────────── */
+
+/* Éviter le zoom au double-tap sur les éléments interactifs tout en
+   conservant le zoom par pincement (accessibilité préservée). */
+button, a, [role="button"], [tabindex] {
+  touch-action: manipulation;
+}
+
+/* Supprimer la surbrillance bleue au toucher sur iOS. */
+button, a, [role="button"], .btn {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Verrouillage du défilement du body quand une modale est ouverte (iOS). */
+.ios-scroll-lock {
+  overflow: hidden;
+  position: fixed;
+  width: 100%;
+  touch-action: none;
+}
+
+/* Prise en charge des zones de sécurité iPhone (encoche, Dynamic Island). */
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.safe-area-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Empêcher le défilement involontaire de la page pendant une partie sur
+   iPhone/iPad, tout en laissant le plateau et les zones scrollables
+   fonctionner normalement. */
+@supports (-webkit-touch-callout: none) {
+  body.game-no-select {
+    overscroll-behavior: contain;
+  }
+}

@@ -68,7 +68,11 @@ import {
   type QueueEntry,
 } from "./matchmaking-queue";
 
-const RECONNECT_GRACE_MS = 60_000;
+// Délai de grâce pour reconnexion après déconnexion temporaire.
+// 2 minutes : laisse le temps à un mobile de basculer Wi-Fi → données mobiles.
+// Configurable via la variable d'environnement RECONNECT_GRACE_MS (ms).
+const RECONNECT_GRACE_MS =
+  Number(process.env.RECONNECT_GRACE_MS ?? 120_000) || 120_000;
 
 interface SocketData {
   playerId: string;
@@ -224,6 +228,12 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       },
       credentials: true,
     },
+    // Heartbeat explicite pour détecter rapidement les connexions mortes
+    // (notamment sur mobile lors d'un basculement Wi-Fi → données mobiles).
+    pingInterval: 25_000,
+    pingTimeout: 60_000,
+    // WebSocket en priorité, fallback sur polling long si nécessaire.
+    transports: ["websocket", "polling"],
   });
   const spectatorIo = io.of("/spectators") as Namespace<
     SpectatorClientToServerEvents,

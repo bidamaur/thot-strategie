@@ -37,9 +37,14 @@ export interface DrawRules {
   drawOfferCooldownPlies: number;
 }
 
+export type DraughtsAutomaticDrawRules = Pick<
+  DrawRules,
+  "repetition" | "kingMovesInternational" | "kingMovesEnglish" | "endgameRules"
+>;
+
 export const DEFAULT_DRAW_RULES: DrawRules = {
   repetition: true,
-  kingMovesInternational: 20,
+  kingMovesInternational: 25,
   kingMovesEnglish: 40,
   endgameRules: true,
   drawOfferMinPlies: 2,
@@ -173,14 +178,14 @@ export function draughtsDrawState(
 }
 
 const endgameLimitPlies = (rule: "ENDGAME_16" | "ENDGAME_5") => (rule === "ENDGAME_16" ? 32 : 10);
-const kingMovesLimit = (variant: DraughtsVariant, rules: DrawRules) =>
+const kingMovesLimit = (variant: DraughtsVariant, rules: DraughtsAutomaticDrawRules) =>
   variant === "ENGLISH" ? rules.kingMovesEnglish : rules.kingMovesInternational;
 
 /** Règle de nul atteinte, ou null si la partie continue. */
 export function draughtsDrawVerdict(
   variant: DraughtsVariant,
   state: DraughtsDrawState,
-  rules: DrawRules,
+  rules: DraughtsAutomaticDrawRules,
 ): Exclude<AutoDrawRule, "TIMEOUT_INSUFFICIENT"> | null {
   if (rules.repetition && state.repetitions >= 3) return "REPETITION";
   if (variant !== "ENGLISH" && rules.endgameRules && state.endgame) {
@@ -203,7 +208,7 @@ export interface DrawCounter {
 export function draughtsDrawCounters(
   variant: DraughtsVariant,
   state: DraughtsDrawState,
-  rules: DrawRules,
+  rules: DraughtsAutomaticDrawRules,
 ): DrawCounter[] {
   const counters: DrawCounter[] = [];
   if (variant !== "ENGLISH" && rules.endgameRules && state.endgame) {
@@ -230,7 +235,7 @@ export function draughtsDrawCounters(
   return counters;
 }
 
-export function autoDrawMessage(rule: AutoDrawRule, rules: DrawRules, variant: DraughtsVariant | null): string {
+export function autoDrawMessage(rule: AutoDrawRule, rules: DraughtsAutomaticDrawRules, variant: DraughtsVariant | null): string {
   switch (rule) {
     case "REPETITION":
       return "Match nul : la même position s’est répétée trois fois.";

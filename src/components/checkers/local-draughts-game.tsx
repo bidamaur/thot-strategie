@@ -30,10 +30,18 @@ import { GameResultModal } from "@/components/games/game-result-modal";
 import { useBoardPointerDrag } from "@/components/games/use-board-pointer-drag";
 import { DragGhost } from "@/components/games/drag-ghost";
 import { useBoardTouchGuard } from "@/components/games/use-board-touch-guard";
+import {
+  autoDrawMessage,
+  draughtsDrawCounters,
+  draughtsDrawState,
+  draughtsDrawVerdict,
+  type DraughtsAutomaticDrawRules,
+} from "@/lib/engine/draw-rules";
 
 interface LocalDraughtsGameProps {
   initialDifficulty: Difficulty;
   ownMoveAnimationsEnabled?: boolean;
+  drawRules: DraughtsAutomaticDrawRules;
   /** Niveau maximal accessible (offre gratuite : 3, Premium : 5). */
   maxLevel?: Difficulty;
   /** Partie offerte du jour contre le niveau 5 (une seule partie). */
@@ -104,6 +112,7 @@ function getPieceLabel(
 export function LocalDraughtsGame({
   initialDifficulty,
   ownMoveAnimationsEnabled = false,
+  drawRules,
   maxLevel = 5,
   trial = false,
   initialVariant,
@@ -119,7 +128,7 @@ export function LocalDraughtsGame({
   );
   const [difficulty, setDifficulty] = useState(initialDifficulty);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
-  const [history, setHistory] = useState<string[]>([]);
+  const [moveHistory, setMoveHistory] = useState<DraughtsMove[]>([]);
   const [lastMove, setLastMove] = useState<LastMove | null>(null);
   const [engineError, setEngineError] = useState("");
   const boardPrefs = useBoardPrefs();
@@ -131,10 +140,29 @@ export function LocalDraughtsGame({
     () => getLegalDraughtsMoves(position),
     [position],
   );
-  const isGameOver = legalMoves.length === 0;
+  const history = useMemo(() => moveHistory.map(notation), [moveHistory]);
+  const drawState = useMemo(
+    () => draughtsDrawState(position.variant, moveHistory),
+    [moveHistory, position.variant],
+  );
+  const drawRule = legalMoves.length === 0
+    ? null
+    : draughtsDrawVerdict(position.variant, drawState, drawRules);
+  const drawCounters = useMemo(
+    () => draughtsDrawCounters(position.variant, drawState, drawRules),
+    [drawRules, drawState, position.variant],
+  );
+  const isGameOver = legalMoves.length === 0 || drawRule !== null;
   const isThinking = position.turn === aiColor && !isGameOver;
   const isHumanTurn = position.turn === humanColor && !isGameOver;
-  const result = isGameOver ? (position.turn === aiColor ? "win" : "loss") : null;
+  const result = drawRule
+    ? "draw"
+    : legalMoves.length === 0
+      ? position.turn === aiColor ? "win" : "loss"
+      : null;
+  const resultDescription = drawRule
+    ? autoDrawMessage(drawRule, drawRules, position.variant)
+    : undefined;
   const selectedMoves = selectedSquare
     ? legalMoves.filter((move) => squareKey(move.from) === selectedSquare)
     : [];
@@ -152,7 +180,7 @@ export function LocalDraughtsGame({
     moveSeqRef.current += 1;
     setPosition(after);
     setLastMove({ from: move.from, to: destination, move, before: position, after, seq: moveSeqRef.current, isOwnMove: true });
-    setHistory((previous) => [...previous, notation(move)]);
+    setMoveHistory((previous) => [...previous, move]);
     playPieceMoveSound();
     setSelectedSquare(null);
     setEngineError("");
@@ -210,7 +238,7 @@ export function LocalDraughtsGame({
         moveSeqRef.current += 1;
         setPosition(nextPosition);
         setLastMove({ from: move.from, to: destination, move, before: position, after: nextPosition, seq: moveSeqRef.current, isOwnMove: false });
-        setHistory((previous) => [...previous, notation(move)]);
+        setMoveHistory((previous) => [...previous, move]);
         setEngineError("");
         // Un son par saut, au rythme de l'animation (comme auparavant).
         for (let hop = 0; hop < move.path.length; hop += 1) {
@@ -263,7 +291,7 @@ export function LocalDraughtsGame({
       setDifficulty((d) => (d > maxLevel ? maxLevel : d));
     }
     setPosition(createDraughtsPosition(initialVariant));
-    setHistory([]);
+    setMoveHistory([]);
     setLastMove(null);
     setSelectedSquare(null);
     setEngineError("");
@@ -525,6 +553,16 @@ export function LocalDraughtsGame({
                     {engineError}
                   </p>
                 )}
+                {drawCounters.length > 0 && (
+                  <ul aria-label="Progression des règles de match nul" className="mt-4 space-y-2 border-t border-white/[0.08] pt-3">
+                    {drawCounters.map((counter) => (
+                      <li key={counter.rule} className="flex items-center justify-between gap-3 text-xs text-white/55">
+                        <span>{counter.label}</span>
+                        <span className="shrink-0 tabular-nums">{counter.current}/{counter.limit}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <p className="mt-4 border-t border-white/[0.08] pt-4 text-xs leading-5 text-white/40">
                   {position.variant === "INTERNATIONAL"
                     ? "Prise obligatoire et prise de la plus grande quantité de pièces. Les dames se déplacent en diagonale sur plusieurs cases."
@@ -590,6 +628,7 @@ export function LocalDraughtsGame({
           result={result}
           gameName="Dames"
           onNewGame={startNewGame}
+          description={resultDescription}
         />
       )}
     </main>

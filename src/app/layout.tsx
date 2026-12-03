@@ -59,6 +59,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Thème du plateau appliqué avant l'affichage (préférence enregistrée sur l'appareil). */}
         <script dangerouslySetInnerHTML={{ __html: BOARD_PREFS_BOOT_SCRIPT }} />
+        {/* Meta tags spécifiques iOS / PWA installée sur écran d'accueil. */}
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="Thot" />
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"
+        />
       </head>
       <body className="flex min-h-full flex-col pb-16 lg:pb-0">
         <SiteNav />
