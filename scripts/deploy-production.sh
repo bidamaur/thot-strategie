@@ -2,7 +2,7 @@
 # =============================================================================
 # THOT STRATÉGIE — Script de déploiement production
 # À exécuter sur le serveur cible (ex: /srv/thot/app)
-# Nécessite : node, npm, tsx, prisma, postgresql client
+# Nécessite : node, npm, postgresql client
 # =============================================================================
 set -euo pipefail
 
@@ -32,10 +32,10 @@ echo "APP_ORIGIN=$APP_ORIGIN"
 # 3. Installer les dépendances (si package.json/package-lock présents)
 if [ -f package-lock.json ]; then
   echo "Installation des dépendances (npm ci)…"
-  npm ci --omit=dev
+  npm ci
 else
   echo "Installation des dépendances (npm install)…"
-  npm install --omit=dev
+  npm install
 fi
 
 # 4. Générer le client Prisma
@@ -49,6 +49,10 @@ npx prisma migrate deploy
 # 6. Build de l'application Next.js
 echo "Build Next.js (production)…"
 npm run build
+
+# Les outils de build ne sont plus nécessaires au runtime.
+echo "Suppression des dépendances de développement…"
+npm prune --omit=dev
 
 echo "=== Build terminé ==="
 echo "Pour lancer l'app :"
