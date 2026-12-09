@@ -51,7 +51,7 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 }
 
 const PREVIEW_DISC =
-  "flex size-[76%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)]";
+  "flex size-[82%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)]";
 function previewPiece(color: "w" | "b", king = false) {
   return (
     <span className={`${PREVIEW_DISC} ${color === "w" ? "border-[#cfc9b6] bg-[#f1ece0] text-zinc-700" : "border-[#14100d] bg-[#2b241f] text-amber-200"}`}>

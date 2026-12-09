@@ -1,0 +1,49 @@
+{
+  "socket_events": {
+    "join_queue": {
+      "event": "join_queue",
+      "direction": "client → server",
+      "payload": {
+        "gameType": "CHESS",
+        "mode": "RATED",
+        "timeControl": { "initial": 900, "increment": 0 },
+        "rated": true
+      }
+    },
+    "queue_update": {
+      "event": "queue_update",
+      "direction": "server → client",
+      "payload": {
+        "waiting": 3,
+        "estimatedWait": 15,
+        "position": 2
+      }
+    },
+    "match_found": {
+      "event": "match_found",
+      "direction": "server → client",
+      "payload": {
+        "matchId": "clx9876543210",
+        "opponent": { "id": "clx2222222222", "username": "adversaire", "elo": 1350 },
+        "color": "WHITE"
+      }
+    },
+    "make_move": {
+      "event": "make_move",
+      "direction": "client → server",
+      "payload": {
+        "matchId": "clx9876543210",
+        "from": "e2",
+        "to": "e4"
+      }
+    },
+    "chat_message": {
+      "event": "chat_message",
+      "direction": "bidirectional",
+      "payload": {
+        "matchId": "clx9876543210",
+        "message": "Bien joué !"
+      }
+    }
+  }
+}

@@ -1,6 +1,17 @@
 import { randomBytes, randomInt } from "node:crypto";
 import nodemailer from "nodemailer";
 
+type EmailProvider = "smtp" | "resend" | "none";
+
+function resolveEmailProvider(): EmailProvider {
+  const env = (process.env.EMAIL_PROVIDER ?? "").toLowerCase();
+  if (env === "resend" || env === "smtp" || env === "none") return env;
+  // Détection automatique : si Resend est configuré, on l'utilise par défaut.
+  if (process.env.RESEND_API_KEY) return "resend";
+  if (process.env.SMTP_HOST) return "smtp";
+  return "none";
+}
+
 /** Liste des domaines de courrier jetaux connus (non exhaustive). */
 const DISPOSABLE_DOMAINS = new Set([
   "10minutemail.com",
@@ -199,9 +210,16 @@ export function isDisposableEmail(email: string): boolean {
 }
 
 /**
- * Envoie un e-mail. En développement, le contenu est écrit dans la console
- * (pas de prestataire SMTP requis). En production, tente nodemailer s'il est
- * installé ; sinon échoue explicitement.
+ * Envoie un e-mail.
+ *
+ * Ordre de résolution du prestataire :
+ *  1. EMAIL_PROVIDER=resend + RESEND_API_KEY → Resend
+ *  2. EMAIL_PROVIDER=smtp + SMTP_HOST → Nodemailer SMTP
+ *  3. Détection automatique : RESEND_API_KEY → Resend, sinon SMTP_HOST → SMTP
+ *  4. Aucun prestataire configuré → échec explicite (retour { ok: false })
+ *
+ * En développement (NODE_ENV=development), le contenu est écrit dans la console
+ * quel que soit le prestataire configuré.
  */
 export async function sendEmail({
   to,
@@ -221,7 +239,32 @@ export async function sendEmail({
     return { ok: true, info: "simulé en console" };
   }
 
+  const provider = resolveEmailProvider();
+  if (provider === "none") {
+    console.error("Envoi e-mail impossible : aucun prestataire configuré (EMAIL_PROVIDER, RESEND_API_KEY ou SMTP_HOST).");
+    return { ok: false, info: "Aucun prestataire de courriel configuré." };
+  }
+
+  const from =
+    process.env.RESEND_FROM ??
+    process.env.SMTP_FROM ??
+    "Thot Stratégie <noreply@thot-strategie.cm>";
+
   try {
+    if (provider === "resend") {
+      const { Resend } = await import("resend");
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      const emailOptions: Record<string, unknown> = { from, to, subject };
+      if (html !== undefined) emailOptions.html = html;
+      if (text !== undefined) emailOptions.text = text;
+      const data = await resend.emails.send(emailOptions as never);
+      if (data.error) {
+        throw new Error(data.error.message);
+      }
+      return { ok: true, info: data.data?.id ?? "envoyé via Resend" };
+    }
+
+    // SMTP via nodemailer
     const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT ?? 587),
@@ -232,7 +275,7 @@ export async function sendEmail({
       },
     });
     const info = await transporter.sendMail({
-      from: process.env.SMTP_FROM ?? "Thot Stratégie <noreply@thot-strategie.cm>",
+      from,
       to,
       subject,
       html,

@@ -1,0 +1,3 @@
+ALTER TABLE "Match"
+  ALTER COLUMN "betAmount" TYPE DECIMAL(14, 2)
+  USING "betAmount"::DECIMAL(14, 2);

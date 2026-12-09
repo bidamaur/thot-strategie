@@ -166,7 +166,7 @@ function replayChess(moves: OnlinePly[]): Chess {
 
 // Apparence des pièces : la même pour le plateau et pour le calque d'animation.
 const DRAUGHTS_DISC =
-  "relative flex size-[78%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)]";
+  "relative flex size-[84%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)]";
 const draughtsColors = (color: string) =>
   color === "w" ? "border-[#cfc9b6] bg-[#f1ece0] text-zinc-700" : "border-[#14100d] bg-[#2b241f] text-amber-200";
 const CHESS_GLYPH = "text-[clamp(1.6rem,7.5vw,3.6rem)] leading-none text-zinc-900 drop-shadow-[0_1px_0_rgb(255_255_255/0.25)]";
@@ -297,7 +297,6 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   }, []);
 
   const enterBoardFullscreen = useCallback(() => {
-    if (!isMobile) return;
     setProposalsMenuOpen(false);
     setBoardFullscreen(true);
     const boardContainer = boardFullscreenElement;
@@ -1650,11 +1649,9 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           <button type="button" onClick={() => setSettingsOpen(true)} className="ml-auto shrink-0 rounded-lg p-1 text-ink-muted hover:text-ink" aria-label="Réglages du plateau">
             <Settings2 className="size-4" />
           </button>
-          {isMobile && (
-            <button type="button" onClick={enterBoardFullscreen} className="shrink-0 rounded-lg p-1 text-ink-muted hover:text-ink" aria-label="Afficher le plateau en plein écran">
-              <Maximize2 className="size-4" />
-            </button>
-          )}
+          <button type="button" onClick={enterBoardFullscreen} className="shrink-0 rounded-lg p-1 text-ink-muted hover:text-ink" aria-label="Afficher le plateau en plein écran" title="Plein écran">
+            <Maximize2 className="size-4" />
+          </button>
           <span className="shrink-0" aria-label={socketConnected ? "Connecté" : "Reconnexion en cours"}>
             {socketConnected ? <Wifi className="size-3.5 text-accent" /> : <WifiOff className="size-3.5 animate-pulse text-danger" />}
           </span>
@@ -1677,22 +1674,6 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         {!match.tournamentId && <SessionScore matchId={match.matchId} status={match.status} selfId={match.playerId} />}
 
         {playerStrip("opponent")}
-
-        {/* Message chat éphémère : dernier message uniquement, disparaît après 30 s */}
-        {lastChatAnnounce && (
-          <div
-            className="fixed top-[64px] left-0 right-0 z-50 w-full text-center pointer-events-none"
-            style={{ maxWidth: "100vw" }}
-          >
-            <span
-              className="inline-block px-2 py-1 text-xs text-white truncate max-w-[calc(100vw-4rem)]"
-              title={lastChatAnnounce.text}
-            >
-              {lastChatAnnounce.from === match.playerId ? "Vous" : match.opponentUsername}:{" "}
-              {lastChatAnnounce.text.length > 70 ? `${lastChatAnnounce.text.slice(0, 70)}…` : lastChatAnnounce.text}
-            </span>
-          </div>
-        )}
 
         {/* Pièces capturées par l'adversaire (côté haut du board) = pièces du joueur perdues */}
         {match.gameType === "CHECKERS" && (
@@ -1737,9 +1718,22 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
               Fermer
             </button>
           )}
+          {boardFullscreen && lastChatAnnounce && (
+            <div
+              className="absolute top-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-[calc(100vw-2rem)] text-center pointer-events-none"
+            >
+              <span
+                className="inline-block px-2.5 py-1.5 rounded-lg bg-black/80 text-xs text-white truncate max-w-[calc(100vw-4rem)] shadow-lg"
+                title={lastChatAnnounce.text}
+              >
+                {lastChatAnnounce.from === match.playerId ? "Vous" : match.opponentUsername}:{" "}
+                {lastChatAnnounce.text.length > 70 ? `${lastChatAnnounce.text.slice(0, 70)}…` : lastChatAnnounce.text}
+              </span>
+            </div>
+          )}
           <div
             ref={boardZoneRef}
-            className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-1 sm:p-2 rounded-md border-[3px] border-board-frame shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:rounded-xl sm:border-[6px]"
+            className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-2 sm:p-3 lg:p-4 rounded-md border-[3px] border-board-frame shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:rounded-xl sm:border-[6px]"
             style={{
               gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
               ...(boardFullscreen

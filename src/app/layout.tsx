@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { ReactNode } from "react";
+import { Manrope, Playfair_Display } from "next/font/google";
 import { AppExperience } from "@/components/app/app-experience";
 import { CheckoutHost } from "@/components/monetization/checkout-host";
 import { BoardPrefsBoot } from "@/components/board/board-prefs-boot";
@@ -8,13 +9,13 @@ import { ActiveMatchBanner } from "@/components/match/active-match-banner";
 import { SiteNav } from "@/components/layout/site-nav";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const manrope = Manrope({
+  variable: "--font-manrope",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const playfair = Playfair_Display({
+  variable: "--font-playfair",
   subsets: ["latin"],
 });
 
@@ -42,24 +43,22 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f1513",
+  themeColor: "#101B2D",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="fr"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${manrope.variable} ${playfair.variable} h-full antialiased`}
       data-board-theme="wood"
       suppressHydrationWarning
     >
       <head>
-        {/* Thème du plateau appliqué avant l'affichage (préférence enregistrée sur l'appareil). */}
         <script dangerouslySetInnerHTML={{ __html: BOARD_PREFS_BOOT_SCRIPT }} />
-        {/* Meta tags spécifiques iOS / PWA installée sur écran d'accueil. */}
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Thot" />

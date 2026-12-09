@@ -45,6 +45,9 @@ export const DEFAULT_MATCHMAKING_RULES: MatchmakingRules = {
   avoidRepeatSeconds: 45,
 };
 
+/** Temps max d'attente avant expiration de la recherche (30 secondes). */
+export const QUEUE_TIMEOUT_MS = 30_000;
+
 interface Bucket {
   order: string[];
   entries: Map<string, QueueEntry>;
@@ -246,15 +249,27 @@ export class MatchmakingQueue {
 
   /**
    * Repasse sur chaque file pour apparier les joueurs dont la tolérance ELO
-   * s'est élargie depuis leur arrivée. Retourne les paires réservées.
+   * s'est élargie depuis leur arrivée. Retourne les paires réservées et les
+   * joueurs expirés (attente > QUEUE_TIMEOUT_MS).
    */
-  async sweep(now = Date.now()): Promise<Array<{ self: QueueEntry; opponent: QueueEntry }>> {
+  async sweep(now = Date.now()): Promise<{
+    pairs: Array<{ self: QueueEntry; opponent: QueueEntry }>;
+    timedOut: QueueEntry[];
+  }> {
     const pairs: Array<{ self: QueueEntry; opponent: QueueEntry }> = [];
+    const timedOut: QueueEntry[] = [];
     for (const key of [...this.buckets.keys()]) {
       await this.runExclusive(key, (bucket) => {
         for (const playerId of [...bucket.order]) {
           const entry = bucket.entries.get(playerId);
           if (!entry || entry.matching) continue;
+          // Expiration de la recherche après QUEUE_TIMEOUT_MS
+          if (now - entry.enqueuedAt > QUEUE_TIMEOUT_MS) {
+            this.removeFromBucket(bucket, playerId);
+            this.byPlayer.delete(playerId);
+            timedOut.push(entry);
+            continue;
+          }
           const opponent = this.findOpponent(bucket, entry, now);
           if (!opponent) continue;
           entry.matching = true;
@@ -276,7 +291,7 @@ export class MatchmakingQueue {
     for (const [playerId, info] of this.recentOpponents) {
       if (now - info.at > windowMs) this.recentOpponents.delete(playerId);
     }
-    return pairs;
+    return { pairs, timedOut };
   }
 
   async remove(playerId: string): Promise<boolean> {

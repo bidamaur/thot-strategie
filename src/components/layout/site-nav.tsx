@@ -62,16 +62,26 @@ export function SiteNav() {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const [user, setUser] = useState<NavUser | null>(null);
+  const [loading, setLoading] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
     fetch("/api/auth/me", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { user?: NavUser } | null) => {
-        if (active) setUser(data?.user ?? null);
+        if (active) {
+          setUser(data?.user ?? null);
+          setLoading(false);
+        }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) {
+          setUser(null);
+          setLoading(false);
+        }
+      });
     return () => {
       active = false;
     };
@@ -95,13 +105,13 @@ export function SiteNav() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-6">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Thot Stratégie — accueil">
-            <span className="flex size-8 items-center justify-center rounded-xl border border-accent/25 bg-accent/10 text-accent">
+          <Link href="/" className="flex shrink-0 items-center gap-3" aria-label="Thot Stratégie — accueil">
+            <span className="flex size-8 items-center justify-center border border-accent/40 bg-surface-2 text-accent">
               <Swords size={16} />
             </span>
-            <span className="hidden text-[13px] font-bold tracking-[0.16em] sm:block">
+            <span className="hidden text-[12px] font-medium tracking-[0.22em] text-ink sm:block">
               THOT <span className="text-accent">STRATÉGIE</span>
             </span>
           </Link>
@@ -114,8 +124,8 @@ export function SiteNav() {
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition-colors ${
-                    active ? "bg-surface-3 text-ink" : "text-ink-muted hover:bg-surface-2 hover:text-ink"
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-sm transition-colors ${
+                    active ? "text-accent border-b-2 border-accent" : "text-ink-muted hover:text-ink"
                   }`}
                 >
                   <Icon size={15} />
@@ -134,13 +144,12 @@ export function SiteNav() {
                 title="Soutenir la plateforme"
               >
                 <Heart size={14} className="text-danger" aria-hidden />
-                <span className="hidden xl:inline">Soutenir la plateforme</span>
-                <span className="xl:hidden">Soutenir</span>
+                <span className="hidden xl:inline">Soutenir</span>
               </button>
             )}
             {user ? (
               <>
-                <span className="hidden items-center gap-3 rounded-lg border border-line px-3 py-1 text-xs sm:flex">
+                <span className="hidden items-center gap-3 border border-line px-3 py-1 text-xs sm:flex">
                   <span className="font-semibold text-ink">{user.username}</span>
                   {user.isPremium && <Crown size={13} className="text-gold" aria-label="Premium" />}
                   <span className="tabular text-ink-muted">{user.elo} ELO</span>
@@ -160,14 +169,15 @@ export function SiteNav() {
                   </Link>
                 )}
                 <button type="button" onClick={logout} className="btn btn-ghost min-h-0 px-2.5 py-1.5" aria-label="Déconnexion">
-                  <LogOut size={15} />
+                  <LogOut size={15} className="text-danger" />
+                  Déconnexion
                 </button>
               </>
-            ) : (
+            ) : !loading ? (
               <Link href="/" className="btn btn-primary min-h-0 px-3 py-1.5">
                 Se connecter
               </Link>
-            )}
+            ) : null}
           </div>
         </div>
       </header>
@@ -215,7 +225,7 @@ export function SiteNav() {
             role="menu"
             aria-label="Plus de rubriques"
             onClick={(event) => event.stopPropagation()}
-            className="absolute inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] rounded-t-3xl border-t border-line-strong bg-surface p-4 shadow-2xl"
+            className="absolute inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-line-strong bg-surface p-4 shadow-2xl"
           >
             {user && (
               <div className="mb-3 flex items-center gap-3 rounded-2xl border border-line px-3 py-2 text-xs">

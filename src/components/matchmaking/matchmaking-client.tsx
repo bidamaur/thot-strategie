@@ -87,6 +87,7 @@ export function MatchmakingClient() {
   } | null>(null);
   const [cuttingMatch, setCuttingMatch] = useState(false);
   const [gameMode, setGameMode] = useState<GameMode>("CASUAL");
+  const [queueTimeoutModal, setQueueTimeoutModal] = useState(false);
   const [quota, setQuota] = useState<{ limited: boolean; limit: number; remaining: number | null; resetsAt: string } | null>(null);
   const [quotaReached, setQuotaReached] = useState(false);
 
@@ -392,6 +393,17 @@ export function MatchmakingClient() {
       setActiveMatchConflict(null);
       cutMatchIdRef.current = null;
       setError(message);
+      socket.disconnect();
+      socketRef.current = null;
+    });
+    socket.on("queue_timeout", ({ reason }) => {
+      console.log("[matchmaking-client] queue_timeout received:", reason);
+      if (matchmakingTimeoutRef.current) {
+        clearTimeout(matchmakingTimeoutRef.current);
+        matchmakingTimeoutRef.current = null;
+      }
+      setSearching(false);
+      setQueueTimeoutModal(true);
       socket.disconnect();
       socketRef.current = null;
     });
@@ -873,6 +885,47 @@ export function MatchmakingClient() {
               >
                 {cuttingMatch && <LoaderCircle className="size-4 animate-spin" />}
                 {cuttingMatch ? "Clôture en cours…" : "Couper et rechercher"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {queueTimeoutModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="queue-timeout-title"
+            className="w-full max-w-md rounded-2xl border border-white/10 bg-surface-2 p-6 shadow-2xl"
+          >
+            <h2 id="queue-timeout-title" className="text-xl font-semibold text-center">
+              Aucun adversaire trouvé
+            </h2>
+            <p className="mt-4 text-center text-sm leading-6 text-white/70">
+              Après 30 secondes d&apos;attente, aucun adversaire n&apos;est disponible pour le
+              mode sélectionné.
+            </p>
+            <p className="mt-2 text-center text-sm text-white/50">
+              Vous pouvez relancer la recherche ou modifier vos critères.
+            </p>
+            <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setQueueTimeoutModal(false)}
+                className="rounded-lg border border-white/15 px-4 py-2.5 text-sm text-white/75 hover:bg-white/5"
+              >
+                Fermer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setQueueTimeoutModal(false);
+                  beginSearch();
+                }}
+                disabled={loading || !currentUser}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-300 px-4 py-2.5 text-sm font-semibold text-accent-ink disabled:opacity-50"
+              >
+                Relancer la recherche
               </button>
             </div>
           </section>

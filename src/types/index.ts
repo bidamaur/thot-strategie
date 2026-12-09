@@ -80,7 +80,8 @@ export interface ServerToClientEvents {
     stake?: number | null;
   }) => void;
   queue_stats: (payload: { waiting: Record<string, number> }) => void;
-  queue_left: () => void;
+  queue_left: (payload?: { reason?: string }) => void;
+  queue_timeout: (payload: { reason: string }) => void;
   match_found: (payload: {
     matchId: string;
     gameType: GameType;

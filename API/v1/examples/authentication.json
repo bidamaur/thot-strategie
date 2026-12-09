@@ -1,0 +1,32 @@
+{
+  "register": {
+    "method": "POST",
+    "url": "/api/auth/register",
+    "body": {
+      "username": "thot_player",
+      "email": "player@example.com",
+      "password": "SecurePass123!",
+      "country": "CM"
+    }
+  },
+  "login": {
+    "method": "POST",
+    "url": "/api/auth/login",
+    "body": {
+      "email": "player@example.com",
+      "password": "SecurePass123!"
+    }
+  },
+  "response": {
+    "success": true,
+    "user": {
+      "id": "clx1234567890",
+      "username": "thot_player",
+      "email": "player@example.com",
+      "isAdmin": false,
+      "isPremium": false,
+      "elo": 1200,
+      "pointsFree": 0
+    }
+  }
+}

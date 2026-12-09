@@ -2,14 +2,43 @@ import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import next from "next";
 import { attachSocketServer } from "./src/server/socket-server";
+import { prisma } from "./src/lib/prisma";
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = "0.0.0.0";
 const port = Number(process.env.PORT ?? 3000);
 
+async function ensureDatabase(): Promise<void> {
+  // Crée automatiquement la table des retraits de points argent si absente.
+  // Cela permet un déploiement par simple git pull sans migration SQL manuelle.
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "Withdrawal" (
+      id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+      "userId" TEXT NOT NULL,
+      amount DECIMAL(12, 2) NOT NULL,
+      commission DECIMAL(12, 2) NOT NULL DEFAULT 0,
+      "netAmount" DECIMAL(12, 2) NOT NULL DEFAULT 0,
+      status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+      "paymentMethod" VARCHAR(50) NOT NULL,
+      "phoneNumber" VARCHAR(20) NOT NULL,
+      note VARCHAR(280),
+      "processedById" TEXT,
+      "processedAt" TIMESTAMP,
+      "createdAt" TIMESTAMP DEFAULT NOW(),
+      "updatedAt" TIMESTAMP DEFAULT NOW(),
+      CONSTRAINT "Withdrawal_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"(id) ON DELETE CASCADE,
+      CONSTRAINT "Withdrawal_processedById_fkey" FOREIGN KEY ("processedById") REFERENCES "User"(id) ON DELETE SET NULL
+    )
+  `);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Withdrawal_userId_idx" ON "Withdrawal"("userId")`);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Withdrawal_status_idx" ON "Withdrawal"("status")`);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Withdrawal_createdAt_idx" ON "Withdrawal"("createdAt")`);
+}
+
 async function main(): Promise<void> {
   const app = next({ dev, hostname, port });
   await app.prepare();
+  await ensureDatabase();
 
   const httpServer = createServer((request, response) => {
     void app.getRequestHandler()(request, response);

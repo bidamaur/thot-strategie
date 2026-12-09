@@ -64,7 +64,7 @@ interface LastMove {
 
 // Apparence des pions : identique sur le plateau et dans le calque d'animation.
 const pieceClasses = (color: string) =>
-  `flex size-[76%] items-center justify-center rounded-full border-[3px] shadow-lg sm:border-4 ${
+  `flex size-[82%] items-center justify-center rounded-full border-[3px] shadow-lg sm:border-4 ${
     color === "w" ? "border-[#eef0dc] bg-[#f7f5e9] shadow-black/25" : "border-line bg-surface-3 shadow-black/55"
   }`;
 const crownClasses = (color: string) => (color === "w" ? "size-1/2 text-board-dark" : "size-1/2 text-amber-200");

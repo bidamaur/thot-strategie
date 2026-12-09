@@ -1,0 +1,434 @@
+openapi: "3.1.0"
+info:
+  title: Thot Stratégie API
+  version: "1.0.0"
+  description: |
+    API de la plateforme de jeux en ligne THOT STRATÉGIE.
+    Supporte les échecs et les dames en temps réel, les tournois, le matchmaking,
+    les classements, l'économie virtuelle et la communauté.
+  contact:
+    name: Thot Stratégie
+    url: https://thot-strategie.cm
+
+servers:
+  - url: http://localhost:3000/api
+    description: Développement
+  - url: https://thot-strategie.cm/api
+    description: Production
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: thot_session
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        isAdmin:
+          type: boolean
+        isPremium:
+          type: boolean
+        elo:
+          type: integer
+        pointsFree:
+          type: number
+        country:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+
+    Move:
+      type: object
+      properties:
+        from:
+          type: string
+          example: "e2"
+        to:
+          type: string
+          example: "e4"
+        san:
+          type: string
+          example: "e4"
+        promotion:
+          type: string
+          nullable: true
+
+    Match:
+      type: object
+      properties:
+        id:
+          type: string
+        gameType:
+          type: string
+          enum: [CHESS, CHECKERS]
+        mode:
+          type: string
+          enum: [CASUAL, RATED, MONEY]
+        status:
+          type: string
+          enum: [WAITING, IN_PROGRESS, FINISHED, ABORTED, DRAW]
+        whitePlayerId:
+          type: string
+        blackPlayerId:
+          type: string
+        fen:
+          type: string
+        moves:
+          type: array
+          items:
+            $ref: "#/components/schemas/Move"
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    Wallet:
+      type: object
+      properties:
+        balance:
+          type: number
+        lockedBalance:
+          type: number
+        availableBalance:
+          type: number
+        currency:
+          type: string
+          enum: [FCFA]
+
+paths:
+  /auth/register:
+    post:
+      summary: Créer un compte
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 20
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                country:
+                  type: string
+      responses:
+        "201":
+          description: Compte créé
+        "400":
+          description: Validation échouée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Email ou username déjà utilisé
+
+  /auth/login:
+    post:
+      summary: Se connecter
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Connexion réussie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  user:
+                    $ref: "#/components/schemas/User"
+        "401":
+          description: Identifiants invalides
+
+  /auth/logout:
+    post:
+      summary: Se déconnecter
+      tags: [Auth]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Déconnexion réussie
+
+  /auth/me:
+    get:
+      summary: Utilisateur connecté
+      tags: [Auth]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Informations utilisateur
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+
+  /match/active:
+    get:
+      summary: Partie active
+      tags: [Games]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Partie active ou null
+
+  /match/public:
+    get:
+      summary: Parties publiques
+      tags: [Games]
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Liste des parties publiques
+
+  /player/leaderboard:
+    get:
+      summary: Classement
+      tags: [Rankings]
+      parameters:
+        - name: gameType
+          in: query
+          schema:
+            type: string
+            enum: [CHESS, CHECKERS]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Classement des joueurs
+
+  /player/stats:
+    get:
+      summary: Statistiques joueur
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Statistiques détaillées
+
+  /wallet:
+    get:
+      summary: Portefeuille
+      tags: [Wallet]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Solde et informations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wallet:
+                    $ref: "#/components/schemas/Wallet"
+
+  /wallet/withdrawal:
+    post:
+      summary: Demander un retrait
+      tags: [Wallet]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, paymentMethod, phoneNumber]
+              properties:
+                amount:
+                  type: number
+                  minimum: 1000
+                  maximum: 500000
+                paymentMethod:
+                  type: string
+                  enum: [ORANGE_MONEY, MTN_MOMO]
+                phoneNumber:
+                  type: string
+                idempotencyKey:
+                  type: string
+      responses:
+        "201":
+          description: Retrait demandé
+        "400":
+          description: Montant invalide
+        "402":
+          description: Solde insuffisant
+
+  /tournaments:
+    get:
+      summary: Liste des tournois
+      tags: [Tournaments]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: gameType
+          in: query
+          schema:
+            type: string
+            enum: [CHESS, CHECKERS]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Liste des tournois
+
+  /tournaments/{tournamentId}/join:
+    post:
+      summary: Rejoindre un tournoi
+      tags: [Tournaments]
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                entryFee:
+                  type: number
+      responses:
+        "201":
+          description: Inscription réussie
+        "400":
+          description: Tournoi complet ou fermé
+        "409":
+          description: Déjà inscrit
+
+  /community/feed:
+    get:
+      summary: Fil d'actualité
+      tags: [Community]
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Fil d'actualité
+
+  /community/notifications:
+    get:
+      summary: Notifications
+      tags: [Notifications]
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: unread
+          in: query
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Liste des notifications
+
+  /health:
+    get:
+      summary: Health check
+      tags: [System]
+      responses:
+        "200":
+          description: Serveur en ligne
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  version:
+                    type: string

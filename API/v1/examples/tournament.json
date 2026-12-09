@@ -1,0 +1,33 @@
+{
+  "tournament": {
+    "id": "clx_tournament_001",
+    "name": "Tournoi Rapid du Dimanche",
+    "type": "SWISS",
+    "scope": "LOCAL",
+    "gameType": "CHESS",
+    "status": "OPEN",
+    "entryFee": 1000,
+    "maxParticipants": 16,
+    "currentParticipants": 8,
+    "startDate": "2026-12-14T14:00:00Z",
+    "prizePool": 12000,
+    "platformFee": 5
+  },
+  "join_request": {
+    "method": "POST",
+    "url": "/api/tournaments/clx_tournament_001/join",
+    "body": {
+      "entryFee": 1000
+    }
+  },
+  "join_response": {
+    "success": true,
+    "participant": {
+      "id": "clx_part_001",
+      "tournamentId": "clx_tournament_001",
+      "userId": "clx1234567890",
+      "status": "REGISTERED",
+      "seed": 5
+    }
+  }
+}

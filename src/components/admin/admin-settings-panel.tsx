@@ -140,6 +140,7 @@ export function AdminSettingsPanel({ only, title }: { only?: SettingCategory[]; 
           </label>
           {!filter && <p className="text-sm text-ink-muted">{categories[active].description}</p>}
           {!filter && active === "storage" && <StorageTest />}
+          {!filter && active === "email" && <SmtpTest settings={settings} />}
 
           {visible.map((row) => {
             const dirty = drafts[row.key] !== undefined;
@@ -302,6 +303,104 @@ function StorageTest() {
       <span className={state.message ? (state.ok ? "text-accent" : "text-danger") : "text-ink-muted"}>
         {state.message ?? "Envoie une petite image dans l’emplacement configuré, la relit puis la supprime."}
       </span>
+    </div>
+  );
+}
+
+/** Teste la configuration SMTP avec un envoi d'e-mail réel. */
+function SmtpTest({ settings }: { settings: SettingRow[] }) {
+  const get = (key: string) => settings.find((s) => s.key === key)?.value ?? "";
+  const [form, setForm] = useState({
+    host: String(get("email.host")),
+    port: String(get("email.port") ?? 587),
+    secure: get("email.secure") === true,
+    user: String(get("email.user")),
+    password: String(get("email.password")),
+    from: String(get("email.from")),
+    to: "",
+  });
+  const [state, setState] = useState<{ busy: boolean; ok?: boolean; message?: string }>({ busy: false });
+
+  async function run() {
+    setState({ busy: true, ok: undefined, message: undefined });
+    try {
+      const response = await fetch("/api/admin/smtp/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          host: form.host,
+          port: Number(form.port) || 587,
+          secure: form.secure,
+          user: form.user,
+          password: form.password,
+          from: form.from || undefined,
+          to: form.to || undefined,
+        }),
+      });
+      const json = await response.json().catch(() => ({}));
+      setState({ busy: false, ok: response.ok, message: json.message ?? json.error ?? "Test terminé." });
+    } catch (error: unknown) {
+      setState({ busy: false, ok: false, message: error instanceof Error ? error.message : "Erreur inconnue." });
+    }
+  }
+
+  return (
+    <div className="card-muted flex flex-wrap items-center gap-3 p-3 text-sm">
+      <div className="flex gap-2 flex-wrap">
+        <input
+          value={form.host}
+          onChange={(e) => setForm((f) => ({ ...f, host: e.target.value }))}
+          placeholder="smtp.gmail.com"
+          className="field text-sm min-w-[150px]"
+        />
+        <input
+          type="number"
+          value={form.port}
+          onChange={(e) => setForm((f) => ({ ...f, port: e.target.value }))}
+          placeholder="587"
+          className="field text-sm w-20"
+        />
+        <label className="flex items-center gap-1 text-xs text-ink-muted cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={form.secure}
+            onChange={(e) => setForm((f) => ({ ...f, secure: e.target.checked }))}
+            className="rounded bg-surface-2 border-line-strong text-yellow-500 focus:ring-yellow-500"
+          />
+          SSL/TLS
+        </label>
+        <input
+          value={form.user}
+          onChange={(e) => setForm((f) => ({ ...f, user: e.target.value }))}
+          placeholder="identifiant"
+          className="field text-sm min-w-[140px]"
+        />
+        <input
+          type="password"
+          value={form.password}
+          onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+          placeholder="mot de passe"
+          className="field text-sm min-w-[140px]"
+        />
+        <input
+          value={form.from}
+          onChange={(e) => setForm((f) => ({ ...f, from: e.target.value }))}
+          placeholder="expéditeur"
+          className="field text-sm min-w-[140px]"
+        />
+        <input
+          value={form.to}
+          onChange={(e) => setForm((f) => ({ ...f, to: e.target.value }))}
+          placeholder="destinataire test"
+          className="field text-sm min-w-[140px]"
+        />
+        <button type="button" onClick={run} disabled={state.busy || !form.host || !form.user || !form.password} className="btn btn-primary min-h-0 px-3 py-1.5 text-sm">
+          {state.busy ? "Test en cours…" : "Tester l'envoi"}
+        </button>
+      </div>
+      {state.message && (
+        <span className={state.ok ? "text-accent" : "text-danger"}>{state.message}</span>
+      )}
     </div>
   );
 }

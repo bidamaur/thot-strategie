@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Registre central des paramètres métier administrables.
  *
  * Chaque règle configurable de la plateforme est déclarée ici avec sa valeur
@@ -41,7 +41,8 @@ export type SettingCategory =
   | "pwa"
   | "accounts"
   | "analytics"
-  | "ads";
+  | "ads"
+  | "email";
 
 export const SETTING_CATEGORIES: Record<
   SettingCategory,
@@ -114,6 +115,10 @@ export const SETTING_CATEGORIES: Record<
   analytics: {
     label: "Mesure d'audience",
     description: "Mesure interne avec ouvertures agrégées par adresse IP (administrateurs uniquement), rétention limitée et tests A/B.",
+  },
+  email: {
+    label: "E-mail (SMTP)",
+    description: "Serveur SMTP pour l'envoi des e-mails transactionnels.",
   },
   ads: {
     label: "Publicité",
@@ -634,6 +639,12 @@ export const SETTING_DEFINITIONS = [
   { key: "clubs.interclubRequiresPremium", category: "clubs", type: "boolean", default: true, label: "Lancer une rencontre interclubs exige le privilège Premium « championnats de club »", description: "Accepter un défi reste possible pour tout responsable de club." },
   { key: "clubs.interclubMaxBoards", category: "clubs", type: "number", default: 8, min: 1, max: 20, integer: true, label: "Échiquiers maximum par rencontre interclubs" },
   { key: "clubs.interclubProposalExpiryHours", category: "clubs", type: "number", default: 72, min: 1, max: 720, integer: true, label: "Délai de réponse à un défi interclubs", unit: "h" },
+  // ── Retrait de points argent ──────────────────────────────────────────
+  { key: "withdrawal.enabled", category: "money", type: "boolean", default: false, critical: true, label: "Retrait de points argent activé", description: "Permet aux joueurs de demander le retrait de leurs points argent vers Mobile Money." },
+  { key: "withdrawal.commissionPercent", category: "money", type: "number", default: 5, min: 0, max: 50, integer: true, unit: "%", label: "Commission plateforme sur le retrait", description: "Pourcentage prélevé sur le montant demandé (ex. 5 % = 5 FCFA de frais pour 100 FCFA demandés)." },
+  { key: "withdrawal.minAmount", category: "money", type: "number", default: 1000, min: 1, max: 1000000, integer: true, unit: "FCFA", label: "Retrait minimum", description: "Montant minimum qu'un joueur peut demander." },
+  { key: "withdrawal.maxAmount", category: "money", type: "number", default: 500000, min: 1, max: 10000000, integer: true, unit: "FCFA", label: "Retrait maximum", description: "Montant maximum qu'un joueur peut demander par retrait." },
+  { key: "withdrawal.paymentMethods", category: "money", type: "json", default: ["orange_money", "mtn_money"], label: "Méthodes de retrait autorisées", description: "Liste des moyens de paiement proposés pour le retrait (ex. [\"orange_money\", \"mtn_money\"])." },
 ] as const satisfies readonly SettingDef[];
 
 export type SettingKey = (typeof SETTING_DEFINITIONS)[number]["key"];
@@ -809,3 +820,5 @@ function validateJsonSetting(
   }
   return { ok: true, value };
 }
+
+

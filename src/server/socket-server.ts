@@ -5,9 +5,10 @@ import { Chess, type Square } from "chess.js";
 import {
   DraughtsVariant as PrismaDraughtsVariant,
   GameType as PrismaGameType,
+  MatchMode as PrismaMatchMode,
   MatchStatus,
+  Prisma,
 } from "../generated/prisma-client";
-import type { Prisma } from "../generated/prisma-client";
 import {
   getSessionUserByToken,
   readSessionCookie,
@@ -1551,11 +1552,18 @@ export function attachSocketServer(httpServer: HttpServer): Server {
     return user?.elo ?? 1200;
   };
 
-  const requeueAfterFailure = async (entries: QueueEntry[]) => {
+  const requeueAfterFailure = async (entries: QueueEntry[], reason?: "MONEY_ERROR" | "GENERIC") => {
     for (const entry of entries) {
       const entrySocket = connectedPlayers.get(entry.playerId);
       if (!entrySocket) {
         await matchmaking.finalizeMatch(entry.playerId);
+        continue;
+      }
+      if (reason === "GENERIC") {
+        // Sur erreur générique, on ne réapparie pas silencieusement.
+        // Le client a déjà reçu "server_error" et arrêtera la recherche.
+        await matchmaking.finalizeMatch(entry.playerId);
+        entrySocket.emit("queue_left", { reason: "Erreur lors de la création, réessayez." });
         continue;
       }
       await matchmaking.requeueFrontIfConnected(entry.playerId, entry, () =>
@@ -1581,7 +1589,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
     if (!selfSocket || !opponentSocket) {
       await matchmaking.finalizeMatch(self.playerId);
       await matchmaking.finalizeMatch(opponent.playerId);
-      await requeueAfterFailure([self, opponent].filter((e) => connectedPlayers.has(e.playerId)));
+      await requeueAfterFailure([self, opponent].filter((e) => connectedPlayers.has(e.playerId)), "GENERIC");
       return;
     }
 
@@ -1605,9 +1613,12 @@ export function attachSocketServer(httpServer: HttpServer): Server {
                   : PrismaDraughtsVariant.INTERNATIONAL
                 : null,
             movesHistory: [],
-            mode: self.mode,
+            mode: PrismaMatchMode[self.mode as keyof typeof PrismaMatchMode],
             rated: self.mode === "RATED",
-            stakeAmount: self.mode === "MONEY" ? self.stake : null,
+            stakeAmount:
+              self.mode === "MONEY" && self.stake !== null
+                ? new Prisma.Decimal(self.stake)
+                : null,
             timeControlMinutes: self.timeControlMinutes,
             status: MatchStatus.IN_PROGRESS,
           },
@@ -1636,14 +1647,21 @@ export function attachSocketServer(httpServer: HttpServer): Server {
           connectedPlayers.get(entry.playerId)?.emit("server_error", { message: error.message });
         }
       } else {
-        console.error("Erreur lors de la création du match en ligne :", error);
+        const prismaError = error as { code?: string; message?: string } | undefined;
+        console.error("Erreur lors de la création du match en ligne :", {
+          code: prismaError?.code,
+          message: prismaError?.message,
+          stack: error instanceof Error ? error.stack : undefined,
+        });
         for (const entry of [self, opponent]) {
           connectedPlayers.get(entry.playerId)?.emit("server_error", {
-            message: "Impossible de créer la partie. Réessayez.",
+            message: prismaError?.code === "P2034"
+              ? "Serveur occupé, nouvelle tentative automatique..."
+              : "Impossible de créer la partie. Réessayez.",
           });
         }
       }
-      await requeueAfterFailure([self, opponent]);
+      await requeueAfterFailure([self, opponent], "GENERIC");
       return;
     }
 
@@ -1750,8 +1768,15 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         casualUsesElo: rules["matchmaking.casualUsesElo"],
         avoidRepeatSeconds: rules["matchmaking.avoidRepeatSeconds"],
       });
-      const pairs = await matchmaking.sweep();
-      for (const pair of pairs) await startPairedMatch(pair.self, pair.opponent);
+      const result = await matchmaking.sweep();
+      for (const pair of result.pairs) await startPairedMatch(pair.self, pair.opponent);
+      // Notifier les joueurs expirés
+      for (const entry of result.timedOut) {
+        console.log(`[matchmaking] queue_timeout for ${entry.playerId} after ${Date.now() - entry.enqueuedAt}ms`);
+        io.to(entry.playerId).emit("queue_timeout", {
+          reason: "Aucun adversaire trouvé après 30 secondes d'attente. Vous pouvez relancer la recherche.",
+        });
+      }
       const serialized = JSON.stringify(matchmaking.stats());
       if (serialized !== lastStats) {
         lastStats = serialized;
@@ -1762,7 +1787,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       .finally(() => {
         sweeping = false;
       });
-  }, 10_000);
+  }, 5_000); // toutes les 5s pour une détection plus réactive du timeout
   sweepTimer.unref?.();
 
   /**
@@ -1837,6 +1862,8 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       previousSocket.disconnect(true);
     }
     connectedPlayers.set(playerId, socket);
+    // Rejoindre une room avec son playerId pour recevoir les notifications directes (ex: queue_timeout)
+    void socket.join(playerId);
     publishPresence();
     const chatTimestamps: number[] = [];
 

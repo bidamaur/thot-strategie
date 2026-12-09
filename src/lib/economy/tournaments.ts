@@ -516,7 +516,7 @@ async function createSurvivalRound(
   const pairings = survivalPairings(
     wallets.map((w) => ({
       userId: w.userId,
-      capital: w.capital,
+      capital: w.capital.toNumber(),
       lastOpponentId: lastOpponent.get(w.userId) ?? null,
       byes: byes.get(w.userId) ?? 0,
     })),
@@ -533,7 +533,7 @@ async function createSurvivalRound(
       matchNumber: index + 1,
       playerWhiteId: pairing.whiteId,
       playerBlackId: pairing.blackId,
-      betAmount: pairing.blackId ? pairing.stake : null,
+      betAmount: pairing.blackId ? new Prisma.Decimal(pairing.stake) : null,
       // Repos : aucune mise, aucun point.
       ...(pairing.blackId === null
         ? { status: TournamentMatchStatus.FINISHED, completedAt: now }
@@ -574,7 +574,7 @@ async function closeSurvival(transaction: Prisma.TransactionClient, tournamentId
     where: { tournamentId },
     select: { userId: true, capital: true, eliminatedAt: true },
   });
-  await closeTournament(transaction, tournamentId, survivalRanking(wallets));
+  await closeTournament(transaction, tournamentId, survivalRanking(wallets.map(w => ({ ...w, capital: w.capital.toNumber() }))));
 }
 
 export class SurvivalStopError extends Error {
@@ -1462,7 +1462,7 @@ async function registerTournamentPlayerInTransaction(
     data: { tournamentId, userId, seed },
   });
   if (tournament.survivalBankEnabled) {
-    const capital = tournament.isPaid ? tournament.entryFee.toNumber() : tournament.entryPoints;
+    const capital = tournament.isPaid ? tournament.entryFee : new Prisma.Decimal(tournament.entryPoints);
     const wallet = await transaction.tournamentWallet.create({
       data: {
         tournamentId,
@@ -1774,14 +1774,40 @@ async function closeTournament(
               : TournamentParticipantStatus.ELIMINATED,
         },
       });
-      if (wallet.capital <= 0) continue;
+      if (wallet.capital.lte(0)) continue;
       // Chacun récupère ce qu'il a dans son portefeuille de tournoi.
-      const { payout, commission } = survivalPayout(wallet.capital, wallet.initialCapital, commissionPercent);
+      const capitalNum = wallet.capital.toNumber();
+      const initialCapitalNum = wallet.initialCapital.toNumber();
+      const { payout, commission } = survivalPayout(capitalNum, initialCapitalNum, commissionPercent);
       if (tournament.isPaid) {
         await transaction.user.update({
           where: { id: wallet.userId },
           data: { walletReal: { increment: new Prisma.Decimal(payout) } },
         });
+        // Audit trail pour la commission plateforme
+        if (commission > 0) {
+          await transaction.auditLog.create({
+            data: {
+              actorId: wallet.userId,
+              action: "SURVIVAL_COMMISSION",
+              entity: "TournamentWallet",
+              entityId: wallet.id,
+              before: { capital: capitalNum.toString(), initialCapital: initialCapitalNum.toString() },
+              after: { payout: payout.toString(), commission: commission.toString() },
+            },
+          });
+          // Traçabilité commission dans le grand livre (revenu plateforme)
+          await transaction.balanceTransaction.create({
+            data: {
+              userId: wallet.userId,
+              balanceType: BalanceType.REAL_WALLET,
+              transactionType: BalanceTransactionType.MONEY_COMMISSION,
+              amount: new Prisma.Decimal(-commission),
+              referenceId: `survival-commission:${tournamentId}:${wallet.userId}`,
+              description: `Commission plateforme Survival (${commission} FCFA)`,
+            },
+          });
+        }
       } else {
         await transaction.user.update({
           where: { id: wallet.userId },
@@ -1993,35 +2019,36 @@ async function recordValidatedTournamentResultCore(
             );
           }
 
-          const stake = match.betAmount ?? match.tournament.minBet ?? 0;
-          if (match.tournament.maxBet !== null && stake > match.tournament.maxBet) {
+          // La mise est stockée en Decimal sur le match (betAmount) ou déduite de minBet (Int)
+          const stakeDecimal = match.betAmount ?? (match.tournament.minBet !== null ? new Prisma.Decimal(match.tournament.minBet) : new Prisma.Decimal(0));
+          if (match.tournament.maxBet !== null && stakeDecimal.gt(match.tournament.maxBet)) {
             throw new TournamentEconomyError(
               "La mise du match dépasse le maximum autorisé par le tournoi.",
               "INVALID_INPUT",
             );
           }
-          if (stake > 0) {
+          if (stakeDecimal.gt(0)) {
             const [whiteDebit, blackDebit] = await Promise.all([
               transaction.tournamentWallet.updateMany({
                 where: {
                   id: whiteWallet.id,
                   status: TournamentParticipantStatus.ACTIVE,
-                  capital: { gte: stake },
+                  capital: { gte: stakeDecimal },
                 },
-                data: { capital: { decrement: stake } },
+                data: { capital: { decrement: stakeDecimal } },
               }),
               transaction.tournamentWallet.updateMany({
                 where: {
                   id: blackWallet.id,
                   status: TournamentParticipantStatus.ACTIVE,
-                  capital: { gte: stake },
+                  capital: { gte: stakeDecimal },
                 },
-                data: { capital: { decrement: stake } },
+                data: { capital: { decrement: stakeDecimal } },
               }),
             ]);
             if (whiteDebit.count !== 1 || blackDebit.count !== 1) {
               throw new TournamentEconomyError(
-                `Chaque joueur doit avoir au moins ${stake} points dans son portefeuille de tournoi pour jouer.`,
+                `Chaque joueur doit avoir au moins ${stakeDecimal.toFixed(2)} points dans son portefeuille de tournoi pour jouer.`,
                 "INSUFFICIENT_FUNDS",
               );
             }
@@ -2030,8 +2057,8 @@ async function recordValidatedTournamentResultCore(
               winnerId === whiteWallet.userId ? whiteWallet : blackWallet;
             const loserWallet =
               winnerId === whiteWallet.userId ? blackWallet : whiteWallet;
-            const winnerBalance = winnerWallet.capital + stake;
-            const loserBalance = loserWallet.capital - stake;
+            const winnerBalance = winnerWallet.capital.add(stakeDecimal);
+            const loserBalance = loserWallet.capital.sub(stakeDecimal);
             await transaction.tournamentWallet.update({
               where: { id: winnerWallet.id },
               data: {
@@ -2058,8 +2085,8 @@ async function recordValidatedTournamentResultCore(
                   tournamentId: match.tournamentId,
                   userId: whiteWallet.userId,
                   type: TournamentWalletTransactionType.BET_PLACED,
-                  amount: -stake,
-                  balanceAfter: whiteWallet.capital - stake,
+                  amount: stakeDecimal.negated(),
+                  balanceAfter: whiteWallet.capital.sub(stakeDecimal),
                   referenceId: match.id,
                   description: `Mise du match ${match.id}`,
                 },
@@ -2068,8 +2095,8 @@ async function recordValidatedTournamentResultCore(
                   tournamentId: match.tournamentId,
                   userId: blackWallet.userId,
                   type: TournamentWalletTransactionType.BET_PLACED,
-                  amount: -stake,
-                  balanceAfter: blackWallet.capital - stake,
+                  amount: stakeDecimal.negated(),
+                  balanceAfter: blackWallet.capital.sub(stakeDecimal),
                   referenceId: match.id,
                   description: `Mise du match ${match.id}`,
                 },
@@ -2078,7 +2105,7 @@ async function recordValidatedTournamentResultCore(
                   tournamentId: match.tournamentId,
                   userId: winnerWallet.userId,
                   type: TournamentWalletTransactionType.BET_WON,
-                  amount: stake * 2,
+                  amount: stakeDecimal.mul(2),
                   balanceAfter: winnerBalance,
                   referenceId: match.id,
                   description: `Gain des mises du match ${match.id}`,
@@ -2088,7 +2115,7 @@ async function recordValidatedTournamentResultCore(
                   tournamentId: match.tournamentId,
                   userId: loserWallet.userId,
                   type: TournamentWalletTransactionType.BET_LOST,
-                  amount: -stake,
+                  amount: stakeDecimal.negated(),
                   balanceAfter: loserBalance,
                   referenceId: match.id,
                   description: `Perte de la mise du match ${match.id}`,
@@ -2103,7 +2130,7 @@ async function recordValidatedTournamentResultCore(
                   matchId: match.id,
                   walletId: whiteWallet.id,
                   userId: whiteWallet.userId,
-                  amount: stake,
+                  amount: stakeDecimal,
                   status: BetStatus.SETTLED,
                   acceptedAt: now,
                   settledAt: now,
@@ -2113,7 +2140,7 @@ async function recordValidatedTournamentResultCore(
                   matchId: match.id,
                   walletId: blackWallet.id,
                   userId: blackWallet.userId,
-                  amount: stake,
+                  amount: stakeDecimal,
                   status: BetStatus.SETTLED,
                   acceptedAt: now,
                   settledAt: now,
@@ -2121,7 +2148,7 @@ async function recordValidatedTournamentResultCore(
               ],
             });
             const minimumStake = match.tournament.minBet ?? 0;
-            if (loserBalance < minimumStake) {
+            if (loserBalance.lt(minimumStake)) {
               await transaction.tournamentWallet.update({
                 where: { id: loserWallet.id },
                 data: {
