@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { execSync } from "node:child_process";
 import { networkInterfaces } from "node:os";
 import next from "next";
 import { attachSocketServer } from "./src/server/socket-server";
@@ -33,9 +34,23 @@ async function ensureDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Withdrawal_userId_idx" ON "Withdrawal"("userId")`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Withdrawal_status_idx" ON "Withdrawal"("status")`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Withdrawal_createdAt_idx" ON "Withdrawal"("createdAt")`);
+  // Sépare les points classiques par type de jeu (échecs vs dames).
+  await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "pointsFreeChess" FLOAT DEFAULT 0`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "pointsFreeCheckers" FLOAT DEFAULT 0`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD COLUMN IF NOT EXISTS "gameType" VARCHAR(10) DEFAULT 'CHECKERS'`);
+  // Mise à jour de la contrainte unique sur OpponentScore pour séparer les scores par type de jeu.
+  await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" DROP CONSTRAINT IF EXISTS "OpponentScore_playerAId_playerBId_key"`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD CONSTRAINT IF NOT EXISTS "OpponentScore_playerAId_playerBId_gameType_key" UNIQUE ("playerAId", "playerBId", "gameType")`);
 }
 
 async function main(): Promise<void> {
+  // Régénère automatiquement le client Prisma après un git pull (schéma modifié).
+  try {
+    execSync("npx prisma generate", { stdio: "inherit", cwd: process.cwd() });
+  } catch (error) {
+    console.warn("Impossible de régénérer le client Prisma au démarrage :", error);
+  }
+
   const app = next({ dev, hostname, port });
   await app.prepare();
   await ensureDatabase();

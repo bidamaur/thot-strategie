@@ -36,8 +36,8 @@ export async function monetizationDashboard(now = new Date()) {
   for (const p of validatedRows) {
     const m = p.reviewedAt && months.get(monthKey(p.reviewedAt));
     if (!m) continue;
-    if (p.purpose === "PREMIUM") m.premium += p.receivedAmount ?? 0;
-    else m.donations += p.receivedAmount ?? 0;
+    if (p.purpose === "PREMIUM") m.premium += Number(p.receivedAmount ?? 0);
+    else m.donations += Number(p.receivedAmount ?? 0);
   }
   for (const d of declaredRows) {
     const m = months.get(monthKey(d.createdAt));
@@ -66,7 +66,7 @@ export async function monetizationDashboard(now = new Date()) {
     providers: ["ORANGE_MONEY", "MTN_MOMO"].map((provider) => ({
       provider,
       count: byProvider.filter((g) => g.provider === provider).reduce((n, g) => n + g._count._all, 0),
-      amount: byProvider.filter((g) => g.provider === provider).reduce((n, g) => n + (g._sum.receivedAmount ?? 0), 0),
+      amount: byProvider.filter((g) => g.provider === provider).reduce((n, g) => n + Number(g._sum.receivedAmount ?? 0), 0),
     })),
     topFeatures: topFeatures.map((g) => ({ feature: g.feature, label: INTEREST_FEATURES[g.feature as InterestFeature] ?? g.feature, players: g._count._all })),
     countries: [...countries.entries()].map(([code, n]) => ({ code, count: n })).sort((a, b) => b.count - a.count).slice(0, 10),

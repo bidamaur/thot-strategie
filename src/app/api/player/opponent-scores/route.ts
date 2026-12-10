@@ -12,7 +12,9 @@ export async function GET(request: Request) {
   const user = await getRequestUser(request);
   if (!user) return NextResponse.json({ error: "Connexion requise." }, { status: 401, headers: noStore });
   try {
-    return NextResponse.json(await listOpponentScores(user.id), { headers: noStore });
+    const url = new URL(request.url);
+    const gameType = url.searchParams.get("gameType");
+    return NextResponse.json(await listOpponentScores(user.id, gameType as "CHESS" | "CHECKERS" | undefined), { headers: noStore });
   } catch (error) {
     if (error instanceof OpponentScoreError) {
       return NextResponse.json({ error: error.message }, { status: error.status, headers: noStore });
@@ -25,7 +27,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const user = await getRequestUser(request);
   if (!user) return NextResponse.json({ error: "Connexion requise." }, { status: 401, headers: noStore });
-  let body: { opponentId?: unknown; action?: unknown };
+  let body: { opponentId?: unknown; action?: unknown; gameType?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -38,8 +40,12 @@ export async function POST(request: Request) {
   ) {
     return NextResponse.json({ error: "Demande de réinitialisation invalide." }, { status: 400, headers: noStore });
   }
+  const gameType = body.gameType;
+  if (gameType !== undefined && gameType !== "CHESS" && gameType !== "CHECKERS") {
+    return NextResponse.json({ error: "Type de jeu invalide." }, { status: 400, headers: noStore });
+  }
   try {
-    const result = await respondToOpponentScoreReset(user.id, body.opponentId, body.action);
+    const result = await respondToOpponentScoreReset(user.id, body.opponentId, body.action, gameType);
     return NextResponse.json(result, { headers: noStore });
   } catch (error) {
     if (error instanceof OpponentScoreError) {

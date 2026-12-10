@@ -40,14 +40,17 @@ function matchWhere(userId: string, since: Date | null): Prisma.MatchWhereInput 
   };
 }
 
-export async function listOpponentScores(userId: string) {
+export async function listOpponentScores(userId: string, gameType?: "CHESS" | "CHECKERS") {
   const [window, cumulativeEnabled, pairScores] = await Promise.all([
     historyWindow(userId),
     getSetting("match.cumulativeOpponentScore"),
     prisma.opponentScore.findMany({
-      where: { OR: [{ playerAId: userId }, { playerBId: userId }] },
+      where: {
+        OR: [{ playerAId: userId }, { playerBId: userId }],
+        ...(gameType ? { gameType } : {}),
+      },
       select: {
-        playerAId: true, playerBId: true, playerAWins: true, playerBWins: true, draws: true,
+        playerAId: true, playerBId: true, gameType: true, playerAWins: true, playerBWins: true, draws: true,
         lastPlayedAt: true, lastResetAt: true, resetRequestedById: true, resetRequestedAt: true,
       },
     }),
@@ -98,6 +101,7 @@ export async function listOpponentScores(userId: string) {
     return [{
       opponentId,
       username: opponent.username,
+      gameType: pair?.gameType ?? null,
       played: history?.played ?? 0,
       wins: history?.wins ?? 0,
       losses: history?.losses ?? 0,
@@ -123,12 +127,14 @@ export async function getOpponentScoreHistory(
   userId: string,
   opponentId: string,
   cursor?: string | null,
+  gameType?: "CHESS" | "CHECKERS",
 ) {
   if (userId === opponentId) throw new OpponentScoreError("Choisissez un autre joueur.", 400);
   const window = await assertHistoryAccess(userId);
   const rows = await prisma.match.findMany({
     where: {
       ...matchWhere(userId, window.since),
+      ...(gameType ? { gameType } : {}),
       OR: [
         { playerWhiteId: userId, playerBlackId: opponentId },
         { playerWhiteId: opponentId, playerBlackId: userId },
@@ -151,7 +157,7 @@ export async function getOpponentScoreHistory(
   });
   const [playerAId, playerBId] = opponentPairIds(userId, opponentId);
   const pair = await prisma.opponentScore.findUnique({
-    where: { playerAId_playerBId: { playerAId, playerBId } },
+    where: { playerAId_playerBId_gameType: { playerAId, playerBId, gameType: gameType ?? "CHECKERS" } },
     select: { id: true },
   });
   const resets = pair
@@ -196,6 +202,7 @@ export async function respondToOpponentScoreReset(
   userId: string,
   opponentId: string,
   action: "propose" | "accept" | "decline",
+  gameType?: "CHESS" | "CHECKERS",
 ) {
   if (userId === opponentId) throw new OpponentScoreError("Choisissez un autre joueur.", 400);
   if (!(await getSetting("match.cumulativeOpponentScore"))) {
@@ -206,7 +213,7 @@ export async function respondToOpponentScoreReset(
 
   const result = await withSerializableRetry(() => prisma.$transaction(async (tx) => {
     const pair = await tx.opponentScore.findUnique({
-      where: { playerAId_playerBId: { playerAId, playerBId } },
+      where: { playerAId_playerBId_gameType: { playerAId, playerBId, gameType: gameType ?? "CHECKERS" } },
     });
     if (!pair) throw new OpponentScoreError("Aucun score à réinitialiser avec ce joueur.", 404);
 

@@ -54,6 +54,7 @@ export async function getMatchSession(matchId: string, viewerId: string) {
       id: true, status: true, winnerId: true, rematchOfId: true, playerWhiteId: true, playerBlackId: true,
       playerWhite: { select: { id: true, username: true } },
       playerBlack: { select: { id: true, username: true } },
+      gameType: true,
     },
   });
   if (!current || !current.playerBlackId || !current.playerBlack) throw new SessionError("Partie introuvable.", 404);
@@ -79,7 +80,7 @@ export async function getMatchSession(matchId: string, viewerId: string) {
   const [playerAId, playerBId] = [current.playerWhiteId, current.playerBlackId].sort();
   const pairScore = cumulativeEnabled
     ? await prisma.opponentScore.findUnique({
-        where: { playerAId_playerBId: { playerAId, playerBId } },
+        where: { playerAId_playerBId_gameType: { playerAId, playerBId, gameType: current.gameType } },
         select: { playerAWins: true, playerBWins: true, draws: true, lastResetAt: true },
       })
     : null;

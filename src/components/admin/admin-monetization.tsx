@@ -333,8 +333,8 @@ function PaymentsTab({ purpose }: { purpose: "PREMIUM" | "DONATION" }) {
                   <td className="px-3 py-2">{countryName(p.countryCode)}{p.user.verifiedCountryCode ? " ✓" : ""}</td>
                   <td className="px-3 py-2">{p.tierLevel ? `P${p.tierLevel} · ${p.tierName}` : "Don"}</td>
                   <td className="tabular px-3 py-2">
-                    {formatCfa(p.expectedAmount)}
-                    {p.amountMismatch && <span className="block text-[#e8c46a]">déclaré {formatCfa(p.declaredAmount)}</span>}
+                    {formatCfa(p.expectedAmount.toNumber())}
+                    {p.amountMismatch && <span className="block text-[#e8c46a]">déclaré {formatCfa(p.declaredAmount.toNumber())}</span>}
                   </td>
                   <td className="px-3 py-2"><span className="flex items-center gap-1.5"><OperatorBadge provider={p.provider} size="sm" />{PROVIDER_LABELS[p.provider as Provider]}</span></td>
                   <td className="tabular px-3 py-2">{formatPhone(p.senderPhone)}</td>
@@ -446,7 +446,7 @@ function PaymentDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
               )}
               {p.amountMismatch && (
                 <p className="flex items-start gap-2 rounded-xl border border-[#e0b44c]/40 bg-[#e0b44c]/10 px-3 py-2 text-xs text-[#e8c46a]">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Montant déclaré ({formatCfa(p.declaredAmount)}) différent du montant attendu ({formatCfa(p.expectedAmount)}).
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" /> Montant déclaré ({formatCfa(p.declaredAmount.toNumber())}) différent du montant attendu ({formatCfa(p.expectedAmount.toNumber())}).
                 </p>
               )}
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-xl border border-line bg-surface-2/60 p-3 text-xs">
@@ -454,9 +454,9 @@ function PaymentDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
                 <Row label="Pays déclaré">{p.user.country ?? "—"}</Row>
                 <Row label="Pays retenu">{countryName(p.countryCode)}{p.user.verifiedCountryCode ? " (confirmé par l’administration)" : " (déduit du profil)"}</Row>
                 {p.purpose === "PREMIUM" && <Row label="Niveau demandé">P{p.tierLevel} · {p.tierName} · {p.durationDays} jours</Row>}
-                <Row label="Montant attendu"><strong className="tabular">{formatCfa(p.expectedAmount)}</strong></Row>
-                <Row label="Montant déclaré"><span className="tabular">{formatCfa(p.declaredAmount)}</span></Row>
-                {p.receivedAmount !== null && <Row label="Montant reçu"><span className="tabular">{formatCfa(p.receivedAmount)}</span></Row>}
+                <Row label="Montant attendu"><strong className="tabular">{formatCfa(p.expectedAmount.toNumber())}</strong></Row>
+                <Row label="Montant déclaré"><span className="tabular">{formatCfa(p.declaredAmount.toNumber())}</span></Row>
+                {p.receivedAmount !== null && <Row label="Montant reçu"><span className="tabular">{formatCfa(p.receivedAmount.toNumber())}</span></Row>}
                 <Row label="Opérateur">{PROVIDER_LABELS[p.provider as Provider]}</Row>
                 <Row label="Numéro destinataire"><span className="tabular">{formatPhone(p.recipientPhone)}</span></Row>
                 <Row label="Numéro expéditeur"><span className="tabular">{formatPhone(p.senderPhone)}</span></Row>

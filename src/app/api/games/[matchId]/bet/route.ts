@@ -231,8 +231,8 @@ export async function POST(
     if (action === "accept") {
       const acceptedAmount =
         bet.status === "COUNTERED"
-          ? bet.counterProposal ?? bet.amount
-          : bet.amount;
+          ? Number(bet.counterProposal ?? bet.amount.toNumber())
+          : bet.amount.toNumber();
       const updatedBet = await prisma.$transaction(async (transaction) => {
         await assertBettingOpen(transaction, matchId);
         const claimed = await transaction.gameBet.updateMany({

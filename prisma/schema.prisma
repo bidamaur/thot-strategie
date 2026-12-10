@@ -25,6 +25,11 @@ model User {
   isEmailRequired           Boolean                       @default(false)
   isPremium                 Boolean                       @default(false)
   pointsFree                Float                         @default(0)
+  /// Points classiques séparés par type de jeu.
+  /// Points gagnés aux échecs (non valables pour les dames).
+  pointsFreeChess           Float                         @default(0)
+  /// Points gagnés aux dames (non valables pour les échecs).
+  pointsFreeCheckers        Float                         @default(0)
   walletReal                Decimal                       @default(0) @db.Decimal(12, 2)
   /// Points argent bloqués (mises en cours) — jamais dépensables directement.
   walletLocked              Decimal                       @default(0) @db.Decimal(12, 2)
@@ -213,6 +218,7 @@ model OpponentScore {
   id                     String                @id @default(cuid())
   playerAId              String
   playerBId              String
+  gameType               GameType
   playerAWins             Int                   @default(0)
   playerBWins             Int                   @default(0)
   draws                   Int                   @default(0)
@@ -227,7 +233,7 @@ model OpponentScore {
   resetRequestedBy        User?                 @relation("OpponentScoreResetRequester", fields: [resetRequestedById], references: [id], onDelete: SetNull)
   resets                  OpponentScoreReset[]
 
-  @@unique([playerAId, playerBId])
+  @@unique([playerAId, playerBId, gameType])
   @@index([playerAId])
   @@index([playerBId])
 }

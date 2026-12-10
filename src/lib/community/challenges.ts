@@ -220,8 +220,8 @@ export async function respondChallenge(
     const rules = await getMoneyRules();
     if (!rules.enabled) throw new CommunityError("Le mode rémunéré est fermé : défi impossible à accepter.", 403);
     try {
-      await assertCanQueueForMoney(userId, challenge.stakeAmount ?? 0);
-      await assertCanQueueForMoney(challenge.challengerId, challenge.stakeAmount ?? 0);
+      await assertCanQueueForMoney(userId, Number(challenge.stakeAmount ?? 0));
+      await assertCanQueueForMoney(challenge.challengerId, Number(challenge.stakeAmount ?? 0));
     } catch (error) {
       if (error instanceof MoneyEligibilityError) throw new CommunityError(error.message, 403);
       throw error;
@@ -258,7 +258,7 @@ export async function respondChallenge(
             select: { id: true },
           });
           if (challenge.mode === MatchMode.MONEY && challenge.stakeAmount) {
-            await lockMoneyMatchStakes(tx, { matchId: match.id, playerIds: [white, black], stake: challenge.stakeAmount });
+            await lockMoneyMatchStakes(tx, { matchId: match.id, playerIds: [white, black], stake: challenge.stakeAmount.toNumber() });
           }
           await tx.friendChallenge.update({ where: { id: challengeId }, data: { matchId: match.id } });
           return match.id;

@@ -104,7 +104,7 @@ export class TournamentMatchmakingEngine {
     // Scorer chaque candidat
     const scored = candidates.map((candidate) => {
       const eloDiff = Math.abs(currentWallet.user.elo - candidate.user.elo);
-      const capitalDiff = Math.abs(currentWallet.capital - candidate.capital);
+      const capitalDiff = Math.abs(Number(currentWallet.capital) - Number(candidate.capital));
       const matchesDiff = Math.abs(currentWallet.matchesPlayed - candidate.matchesPlayed);
 
       // Score plus bas = meilleur match
@@ -129,7 +129,7 @@ export class TournamentMatchmakingEngine {
       opponentUserId: best.userId,
       opponentWalletId: best.id,
       opponentElo: best.user.elo,
-      opponentCapital: best.capital,
+      opponentCapital: Number(best.capital),
     };
   }
 
@@ -183,7 +183,7 @@ export class TournamentMatchmakingEngine {
     // Trier par Elo décroissant, puis par capital
     const sorted = [...participants].sort((a, b) => {
       if (b.user.elo !== a.user.elo) return b.user.elo - a.user.elo;
-      return b.capital - a.capital;
+      return Number(b.capital) - Number(a.capital);
     });
 
     const pairings: Array<{ whiteUserId: string; blackUserId: string }> = [];

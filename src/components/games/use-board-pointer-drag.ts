@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useBoardPrefs } from "@/lib/client/board-prefs-store";
+import type { PieceSymbol } from "chess.js";
 
 export interface BoardDrag {
   from: string;
   piece: string;
+  color: "w" | "b";
+  type: PieceSymbol;
   x: number;
   y: number;
   pointerId: number;
@@ -42,7 +45,7 @@ export function useBoardPointerDrag(
       if (pending && pending.pointerId === event.pointerId && !dragRef.current) {
         const distance = Math.hypot(event.clientX - pending.startX, event.clientY - pending.startY);
         if (distance < DRAG_THRESHOLD_PX) return;
-        const started = { from: pending.from, piece: pending.piece, pointerId: pending.pointerId, size: pending.size, x: event.clientX, y: event.clientY };
+        const started = { from: pending.from, piece: pending.piece, color: pending.color, type: pending.type, pointerId: pending.pointerId, size: pending.size, x: event.clientX, y: event.clientY };
         pendingRef.current = null;
         dragRef.current = started;
         setDrag(started);
@@ -89,6 +92,8 @@ export function useBoardPointerDrag(
     event: PointerEvent<HTMLElement>,
     from: string,
     piece: string,
+    color: "w" | "b",
+    type: PieceSymbol,
   ) {
     if (input === "tap") return;
     if (event.button !== 0 && event.pointerType === "mouse") return;
@@ -98,6 +103,8 @@ export function useBoardPointerDrag(
       size: Math.min(rect.width, rect.height),
       from,
       piece,
+      color,
+      type,
       x: event.clientX,
       y: event.clientY,
       startX: event.clientX,

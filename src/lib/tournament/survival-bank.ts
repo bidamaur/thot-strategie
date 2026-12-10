@@ -115,7 +115,7 @@ export class SurvivalBankEngine {
         );
       }
 
-      const newCapital = wallet.capital + amount;
+      const newCapital = Number(wallet.capital) + amount;
       const updated = await tx.tournamentWallet.update({
         where: { id: walletId },
         data: { capital: newCapital },
@@ -172,7 +172,7 @@ export class SurvivalBankEngine {
           "ALREADY_ELIMINATED",
         );
       }
-      if (wallet.capital < amount) {
+      if (Number(wallet.capital) < amount) {
         throw new SurvivalBankError(
           "Capital insuffisant pour cette mise.",
           "INSUFFICIENT_CAPITAL",
@@ -190,7 +190,7 @@ export class SurvivalBankEngine {
         );
       }
 
-      const newCapital = wallet.capital - amount;
+      const newCapital = Number(wallet.capital) - amount;
       const updatedWallet = await tx.tournamentWallet.update({
         where: { id: walletId },
         data: { capital: newCapital, totalBets: { increment: 1 } },
@@ -263,7 +263,7 @@ export class SurvivalBankEngine {
       }
 
       // Déduire la mise de l'accepteur
-      const newAcceptorCapital = acceptorWallet.capital - bet.amount;
+      const newAcceptorCapital = Number(acceptorWallet.capital) - Number(bet.amount);
       await tx.tournamentWallet.update({
         where: { id: acceptorWalletId },
         data: { capital: newAcceptorCapital, totalBets: { increment: 1 } },
@@ -312,7 +312,7 @@ export class SurvivalBankEngine {
         throw new SurvivalBankError("Portefeuille introuvable.", "NOT_FOUND");
       }
 
-      const newCapital = wallet.capital + bet.amount;
+      const newCapital = Number(wallet.capital) + Number(bet.amount);
       await tx.tournamentWallet.update({
         where: { id: bet.walletId },
         data: { capital: newCapital },
@@ -383,7 +383,7 @@ export class SurvivalBankEngine {
       if (winnerUserId === null) {
         // Match nul - rembourser les deux mises
         // Rembourser le proposeur
-        const proposerNewCapital = proposerWallet.capital + bet.amount;
+        const proposerNewCapital = Number(proposerWallet.capital) + Number(bet.amount);
         await tx.tournamentWallet.update({
           where: { id: proposerWallet.id },
           data: { capital: proposerNewCapital },
@@ -402,7 +402,7 @@ export class SurvivalBankEngine {
         });
 
         // Rembourser l'adversaire
-        const opponentNewCapital = opponentWallet.capital + opponentBet.amount;
+        const opponentNewCapital = Number(opponentWallet.capital) + Number(opponentBet.amount);
         await tx.tournamentWallet.update({
           where: { id: opponentWallet.id },
           data: { capital: opponentNewCapital },
@@ -424,7 +424,7 @@ export class SurvivalBankEngine {
       } else if (winnerUserId === bet.userId) {
         // Le proposeur gagne
         // Le proposeur récupère sa mise + la mise de l'adversaire
-        const winnerNewCapital = proposerWallet.capital + bet.amount + opponentBet.amount;
+        const winnerNewCapital = Number(proposerWallet.capital) + Number(bet.amount) + Number(opponentBet.amount);
         await tx.tournamentWallet.update({
           where: { id: proposerWallet.id },
           data: {
@@ -470,10 +470,10 @@ export class SurvivalBankEngine {
         });
 
         winnerWalletId = proposerWallet.id;
-        amountTransferred = opponentBet.amount;
+        amountTransferred = Number(opponentBet.amount);
       } else {
         // L'adversaire gagne
-        const winnerNewCapital = opponentWallet.capital + bet.amount + opponentBet.amount;
+        const winnerNewCapital = Number(opponentWallet.capital) + Number(bet.amount) + Number(opponentBet.amount);
         await tx.tournamentWallet.update({
           where: { id: opponentWallet.id },
           data: {
@@ -519,7 +519,7 @@ export class SurvivalBankEngine {
         });
 
         winnerWalletId = opponentWallet.id;
-        amountTransferred = bet.amount;
+        amountTransferred = Number(bet.amount);
       }
 
       // Mettre à jour le statut des mises
@@ -556,7 +556,7 @@ export class SurvivalBankEngine {
       return { eliminated: true, walletId: wallet.id };
     }
 
-    if (wallet.capital <= 0) {
+    if (Number(wallet.capital) <= 0) {
       // Éliminer le joueur
       await prisma.tournamentWallet.update({
         where: { id: wallet.id },
@@ -578,7 +578,7 @@ export class SurvivalBankEngine {
 
     // Vérifier si le capital est inférieur à la mise minimale
     // (sauf si rebuy activé)
-    if (wallet.capital < minBet) {
+    if (Number(wallet.capital) < minBet) {
       const rebuyEnabled = await this.isRebuyEnabled(tournamentId);
       if (!rebuyEnabled) {
         await prisma.tournamentWallet.update({
@@ -767,7 +767,7 @@ export class SurvivalBankEngine {
       throw new SurvivalBankError("Portefeuille introuvable.", "NOT_FOUND");
     }
 
-    const newCapital = wallet.capital + amount;
+    const newCapital = Number(wallet.capital) + amount;
     const updated = await prisma.tournamentWallet.update({
       where: { id: wallet.id },
       data: { capital: newCapital },

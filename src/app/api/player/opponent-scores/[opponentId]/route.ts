@@ -18,9 +18,10 @@ export async function GET(
   if (cursor && !/^[a-z0-9]{10,40}$/i.test(cursor)) {
     return NextResponse.json({ error: "Curseur invalide." }, { status: 400, headers: noStore });
   }
+  const gameType = new URL(request.url).searchParams.get("gameType");
   try {
     return NextResponse.json(
-      await getOpponentScoreHistory(user.id, opponentId, cursor),
+      await getOpponentScoreHistory(user.id, opponentId, cursor, gameType as "CHESS" | "CHECKERS" | undefined),
       { headers: noStore },
     );
   } catch (error) {

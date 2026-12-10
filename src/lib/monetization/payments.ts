@@ -352,8 +352,8 @@ export async function validatePayment(adminId: string, paymentId: string, input:
       const payment = await tx.payment.findUnique({ where: { id: paymentId } });
       if (!payment) throw new PaymentError("Déclaration introuvable.", 404);
       if (payment.status !== "PENDING") throw new PaymentError("Cette déclaration a déjà été traitée.", 409, "ALREADY_PROCESSED");
-      if (receivedAmount < payment.expectedAmount && payment.purpose === "PREMIUM") {
-        throw new PaymentError(`Montant reçu inférieur au tarif (${formatCfa(payment.expectedAmount)}) : rejetez la déclaration avec le motif « Montant incorrect ».`, 409, "AMOUNT");
+      if (receivedAmount < payment.expectedAmount.toNumber() && payment.purpose === "PREMIUM") {
+        throw new PaymentError(`Montant reçu inférieur au tarif (${formatCfa(payment.expectedAmount.toNumber())}) : rejetez la déclaration avec le motif « Montant incorrect ».`, 409, "AMOUNT");
       }
 
       // Passage EN ATTENTE → VALIDÉ conditionnel : protège contre deux validations simultanées.

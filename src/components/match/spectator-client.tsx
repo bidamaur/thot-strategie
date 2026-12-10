@@ -1,10 +1,11 @@
 "use client";
 
-import { Chess, type PieceSymbol, type Square } from "chess.js";
+import { Chess, type Square } from "chess.js";
 import { Crown, Eye, Heart, LoaderCircle, Wifi, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
+import { ChessPieceSVG } from "@/components/chess/chess-piece-svg";
 import {
   applyDraughtsMove,
   createDraughtsPosition,
@@ -24,11 +25,6 @@ type SpectatorSocket = Socket<
 type SpectatorMatch = Parameters<
   SpectatorServerToClientEvents["spectator_state"]
 >[0];
-
-const CHESS_PIECES: Record<"w" | "b", Record<PieceSymbol, string>> = {
-  w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
-  b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" },
-};
 
 function replayChess(moves: OnlinePly[]): Chess {
   const game = new Chess();
@@ -218,9 +214,17 @@ export function SpectatorClient({ matchId }: { matchId: string }) {
                   return (
                     <div
                       key={square}
-                      className={`relative flex aspect-square items-center justify-center text-[clamp(1.7rem,8vw,4rem)] leading-none ${light ? "bg-board-light" : "bg-board-dark"}`}
+                      className={`relative flex aspect-square items-center justify-center ${light ? "bg-board-light" : "bg-board-dark"}`}
                     >
-                      {piece && CHESS_PIECES[piece.color][piece.type]}
+                      {piece && (
+                        <span className="absolute inset-0 flex items-center justify-center">
+                          <ChessPieceSVG
+                            color={piece.color}
+                            type={piece.type}
+                            size={95}
+                          />
+                        </span>
+                      )}
                     </div>
                   );
                 })}
@@ -234,7 +238,7 @@ export function SpectatorClient({ matchId }: { matchId: string }) {
                         className={`flex aspect-square items-center justify-center ${playable ? "bg-board-dark" : "bg-board-light"}`}
                       >
                         {piece && (
-                          <span className={`flex size-[82%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)] ${piece.color === "w" ? "border-[#cfc9b6] bg-[#f1ece0] text-zinc-700" : "border-[#14100d] bg-[#2b241f] text-amber-200"}`}>
+                          <span className={`flex size-[90%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)] ${piece.color === "w" ? "border-[#ffffff] bg-[#ffffff] text-black" : "border-[#000000] bg-[#000000] text-white"}`}>
                             {piece.king && <Crown className="size-1/2" />}
                           </span>
                         )}

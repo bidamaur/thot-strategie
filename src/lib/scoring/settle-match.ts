@@ -145,8 +145,8 @@ function settleInTransaction(
       const match = await tx.match.findUnique({
         where: { id: input.matchId },
         include: {
-          playerWhite: { select: { id: true, pointsFree: true, elo: true } },
-          playerBlack: { select: { id: true, pointsFree: true, elo: true } },
+          playerWhite: { select: { id: true, pointsFree: true, pointsFreeChess: true, pointsFreeCheckers: true, elo: true } },
+          playerBlack: { select: { id: true, pointsFree: true, pointsFreeChess: true, pointsFreeCheckers: true, elo: true } },
           gameBet: true,
           resultRecord: { select: { id: true } },
         },
@@ -187,6 +187,9 @@ function settleInTransaction(
         ((mode === MatchMode.CASUAL && rules["points.classic.casualAwards"]) ||
           (mode === MatchMode.RATED && rules["points.classic.ratedAwards"]));
       // Les parties rémunérées n'affectent jamais les points classiques.
+      // Les points classiques sont séparés par type de jeu :
+      // les points gagnés aux dames ne comptent pas pour les échecs et vice-versa.
+      const pointsColumn = match.gameType === "CHESS" ? "pointsFreeChess" : "pointsFreeCheckers";
 
       let scoreDelta = 0;
       let whitePointsChange = 0;
@@ -215,7 +218,7 @@ function settleInTransaction(
             gain = Math.max(0, Math.min(gain, cap - today));
           }
           let loss = Math.round((scoreDelta * rules["points.classic.lossPercent"]) / 100);
-          const loserBalance = whiteWon ? match.playerBlack.pointsFree : match.playerWhite.pointsFree;
+          const loserBalance = whiteWon ? match.playerBlack[pointsColumn] : match.playerWhite[pointsColumn];
           if (rules["points.classic.floorAtZero"]) {
             loss = Math.max(0, Math.min(loss, Math.floor(loserBalance)));
           }
@@ -247,13 +250,14 @@ function settleInTransaction(
       let betAmount: number | null = null;
       if (mode !== MatchMode.MONEY && match.betEnabled && match.gameBet?.status === "ACCEPTED") {
         const bet = match.gameBet;
-        betAmount = bet.amount;
+        const betAmountNum = bet.amount.toNumber();
+        betAmount = betAmountNum;
         const credits: [string, number, "BET_REFUNDED" | "BET_WON"][] = isDraw
           ? [
-              [whiteId, bet.amount, "BET_REFUNDED"],
-              [blackId, bet.amount, "BET_REFUNDED"],
+              [whiteId, betAmountNum, "BET_REFUNDED"],
+              [blackId, betAmountNum, "BET_REFUNDED"],
             ]
-          : [[whiteWon ? whiteId : blackId, bet.amount * 2, "BET_WON"]];
+          : [[whiteWon ? whiteId : blackId, betAmountNum * 2, "BET_WON"]];
         for (const [userId, amount, type] of credits) {
           await tx.balanceTransaction.create({
             data: {
@@ -471,20 +475,20 @@ function settleInTransaction(
         );
       }
 
-      // Application des variations de points classiques.
+      // Application des variations de points classiques (colonne spécifique au type de jeu).
       await Promise.all(
         [whiteId, blackId].map((userId, index) => {
           const change = index === 0 ? whitePointsChange : blackPointsChange;
           if (change > 0) {
             return tx.user.update({
               where: { id: userId },
-              data: { pointsFree: { increment: change } },
+              data: { [pointsColumn]: { increment: change } },
             });
           }
           if (change < 0) {
             return tx.user.update({
               where: { id: userId },
-              data: { pointsFree: { decrement: -change } },
+              data: { [pointsColumn]: { decrement: -change } },
             });
           }
           return Promise.resolve();
@@ -516,10 +520,11 @@ function settleInTransaction(
         };
         const lastPlayedAt = new Date();
         await tx.opponentScore.upsert({
-          where: { playerAId_playerBId: { playerAId, playerBId } },
+          where: { playerAId_playerBId_gameType: { playerAId, playerBId, gameType: match.gameType } },
           create: {
             playerAId,
             playerBId,
+            gameType: match.gameType,
             ...increments,
             lastPlayedAt,
           },
@@ -534,9 +539,12 @@ function settleInTransaction(
 
       const balances = await tx.user.findMany({
         where: { id: { in: [whiteId, blackId] } },
-        select: { id: true, pointsFree: true },
+        select: { id: true, [pointsColumn]: true },
       });
-      const balanceOf = (id: string) => balances.find((b) => b.id === id)?.pointsFree ?? 0;
+      const balanceOf = (id: string) => {
+        const b = (balances as any[]).find((x) => x.id === id);
+        return Number(b?.[pointsColumn] ?? 0);
+      };
 
       return {
         scoreDelta,
@@ -620,10 +628,11 @@ function abortInTransaction(matchId: string): Promise<{ aborted: boolean }> {
         }
       }
       if (match.gameBet?.status === "ACCEPTED") {
+        const abortPointsColumn = match.gameType === "CHESS" ? "pointsFreeChess" : "pointsFreeCheckers";
         for (const userId of players) {
           await tx.user.update({
             where: { id: userId },
-            data: { pointsFree: { increment: match.gameBet.amount } },
+            data: { [abortPointsColumn]: { increment: match.gameBet.amount } },
           });
           await tx.balanceTransaction.create({
             data: {

@@ -123,7 +123,7 @@ function CheckoutDialog({ request, onClose }: { request: GateRequest; onClose: (
           <div className="min-w-0">
             <p className="font-medium">Déclaration {pending.reference} en cours de vérification</p>
             <p className="mt-0.5 text-xs text-ink-muted">
-              Envoyée le {new Date(pending.createdAt).toLocaleDateString("fr-FR")}{pending.tierName ? ` · ${pending.tierName}` : ""} · {formatCfa(pending.expectedAmount)}.
+              Envoyée le {new Date(pending.createdAt).toLocaleDateString("fr-FR")}{pending.tierName ? ` · ${pending.tierName}` : ""} · {formatCfa(pending.expectedAmount.toNumber())}.
               Vous serez notifié dès qu’un administrateur l’aura vérifiée.
             </p>
           </div>

@@ -447,7 +447,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       whiteEloBalance: whiteRating?.newRating ?? stored.playerWhite.elo,
       blackEloBalance: blackRating?.newRating ?? stored.playerBlack.elo,
       betEnabled: stored.betEnabled,
-      betAmount: stored.betAmount,
+      betAmount: stored.betAmount.toNumber(),
       betStatus: stored.betStatus,
       betProposedById: stored.betProposedById,
        drawOfferById: null,
@@ -2379,7 +2379,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
             throw new Error("BET_NOT_PENDING");
           }
           const amount =
-            bet.status === "COUNTERED" ? bet.counterProposal : bet.amount;
+            bet.status === "COUNTERED" ? Number(bet.counterProposal) : bet.amount.toNumber();
           const proposerId =
             bet.status === "COUNTERED"
               ? bet.counterProposedBy

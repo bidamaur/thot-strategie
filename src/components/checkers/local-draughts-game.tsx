@@ -5,6 +5,8 @@ import {
   Bot,
   Check,
   Crown,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Swords,
 } from "lucide-react";
@@ -64,10 +66,10 @@ interface LastMove {
 
 // Apparence des pions : identique sur le plateau et dans le calque d'animation.
 const pieceClasses = (color: string) =>
-  `flex size-[82%] items-center justify-center rounded-full border-[3px] shadow-lg sm:border-4 ${
-    color === "w" ? "border-[#eef0dc] bg-[#f7f5e9] shadow-black/25" : "border-line bg-surface-3 shadow-black/55"
+  `flex size-[90%] items-center justify-center rounded-full border-[3px] shadow-lg sm:border-4 ${
+    color === "w" ? "border-[#ffffff] bg-[#ffffff] shadow-black/30" : "border-[#000000] bg-[#000000] shadow-black/60"
   }`;
-const crownClasses = (color: string) => (color === "w" ? "size-1/2 text-board-dark" : "size-1/2 text-amber-200");
+const crownClasses = (color: string) => (color === "w" ? "size-1/2 text-black" : "size-1/2 text-white");
 
 function renderPieceGhost(piece: { color: string; king: boolean }) {
   return <span className={pieceClasses(piece.color)}>{piece.king && <Crown className={crownClasses(piece.color)} />}</span>;
@@ -81,6 +83,14 @@ function parseSquareKey(value: string): DraughtsCoordinate | null {
   const [row, col] = value.split(",").map(Number);
   if (!Number.isInteger(row) || !Number.isInteger(col)) return null;
   return { row, col };
+}
+
+function replayDraughtsHistory(moves: DraughtsMove[], variant: DraughtsVariant): DraughtsPosition {
+  let position = createDraughtsPosition(variant);
+  for (const move of moves) {
+    position = applyDraughtsMove(position, move);
+  }
+  return position;
 }
 
 function notation(move: DraughtsMove): string {
@@ -131,10 +141,45 @@ export function LocalDraughtsGame({
   const [moveHistory, setMoveHistory] = useState<DraughtsMove[]>([]);
   const [lastMove, setLastMove] = useState<LastMove | null>(null);
   const [engineError, setEngineError] = useState("");
+  const [boardFullscreen, setBoardFullscreen] = useState(false);
+  const [boardFullscreenElement, setBoardFullscreenElement] = useState<HTMLDivElement | null>(null);
+  const [isPremium, setIsPremium] = useState<boolean | null>(null);
+  const [adCountdown, setAdCountdown] = useState(0);
   const boardPrefs = useBoardPrefs();
   const moveSeqRef = useRef(0);
   const boardZoneRef = useBoardTouchGuard();
   const skipNextMotionRef = useRef(false);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setBoardFullscreen(false);
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled) setIsPremium(Boolean(data?.user?.isPremium));
+      })
+      .catch(() => {
+        if (!cancelled) setIsPremium(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (adCountdown <= 0) return;
+    const timer = window.setInterval(() => {
+      setAdCountdown((c) => (c <= 1 ? 0 : c - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [adCountdown]);
 
   const legalMoves = useMemo(
     () => getLegalDraughtsMoves(position),
@@ -297,6 +342,41 @@ export function LocalDraughtsGame({
     setEngineError("");
   }
 
+  const undoMove = useCallback(() => {
+    if (moveHistory.length === 0) return;
+    if (isGameOver) return;
+    if (isPremium === false && adCountdown === 0) {
+      setAdCountdown(5);
+      return;
+    }
+    setMoveHistory((previous) => previous.slice(0, -1));
+    setPosition(replayDraughtsHistory(moveHistory.slice(0, -1), initialVariant));
+    setSelectedSquare(null);
+    setLastMove(null);
+    setEngineError("");
+    if (adCountdown > 0) setAdCountdown(0);
+  }, [moveHistory.length, isGameOver, isPremium, adCountdown, initialVariant]);
+
+  const enterBoardFullscreen = useCallback(() => {
+    setBoardFullscreen(true);
+    const el = boardFullscreenElement;
+    if (el?.requestFullscreen) {
+      void el.requestFullscreen().catch((error) => {
+        console.error("Plein écran indisponible :", error);
+        setBoardFullscreen(false);
+      });
+    }
+  }, [boardFullscreenElement]);
+
+  const exitBoardFullscreen = useCallback(() => {
+    setBoardFullscreen(false);
+    if (document.fullscreenElement === boardFullscreenElement) {
+      void document.exitFullscreen().catch((error) => {
+        console.error("Impossible de quitter le plein écran :", error);
+      });
+    }
+  }, [boardFullscreenElement]);
+
   const boardSize = position.board.length;
   const motionCandidate = useMemo(
     () => {
@@ -376,6 +456,33 @@ export function LocalDraughtsGame({
               <RotateCcw size={16} />
               Nouvelle partie
             </button>
+            <button
+              type="button"
+              onClick={boardFullscreen ? exitBoardFullscreen : enterBoardFullscreen}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-white/75 transition hover:border-emerald-200/30 hover:text-white"
+              aria-label={boardFullscreen ? "Quitter le plein écran" : "Afficher le plateau en plein écran"}
+              title={boardFullscreen ? "Quitter le plein écran" : "Plein écran"}
+            >
+              {boardFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              <span className="hidden sm:inline">{boardFullscreen ? "Quitter le plein écran" : "Plein écran"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={undoMove}
+              disabled={moveHistory.length === 0 || isGameOver}
+              className={`inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium transition ${isPremium === false && adCountdown === 0 ? "text-white/40 hover:text-white/60" : "text-white/75 hover:text-white hover:border-emerald-200/30"}`}
+              aria-label="Revenir au coup précédent"
+              title={moveHistory.length === 0 ? "Aucun coup à annuler" : isPremium === false && adCountdown === 0 ? "Publicité requise (hors Premium)" : "Revenir au coup précédent"}
+            >
+              <ArrowLeft size={16} />
+              <span className="hidden sm:inline">
+                {isPremium === false && adCountdown > 0
+                  ? `Publicité ${adCountdown}s…`
+                  : isPremium === false && adCountdown === 0
+                    ? "Publicité requise"
+                    : "Annuler le coup"}
+              </span>
+            </button>
           </div>
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.65fr)]">
@@ -402,12 +509,33 @@ export function LocalDraughtsGame({
               </div>
 
               <div
-                ref={boardZoneRef}
-                className="board-touch-zone relative grid touch-none select-none overflow-hidden rounded-xl border border-black/30"
-                style={{
-                  gridTemplateColumns: `repeat(${boardSize}, minmax(0, 1fr))`,
-                }}
+                className={
+                  boardFullscreen
+                    ? "fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col items-center justify-center bg-canvas px-2 pt-[calc(env(safe-area-inset-top)+3.5rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
+                    : "relative"
+                }
               >
+                {boardFullscreen && (
+                  <button
+                    type="button"
+                    onClick={exitBoardFullscreen}
+                    className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white shadow-lg"
+                    aria-label="Quitter le plein écran du plateau"
+                  >
+                    <Minimize2 className="size-4" />
+                    Fermer
+                  </button>
+                )}
+                <div
+                  ref={(el) => {
+                    boardZoneRef(el);
+                    setBoardFullscreenElement(el);
+                  }}
+                  className="board-touch-zone relative grid touch-none select-none overflow-hidden aspect-square w-full max-w-full p-2 sm:p-3 lg:p-4 rounded-xl border-[3px] border-black/30 shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:border-[6px]"
+                  style={{
+                    gridTemplateColumns: `repeat(${boardSize}, minmax(0, 1fr))`,
+                  }}
+                >
                 {position.board.flatMap((_, displayRow) =>
                   position.board[displayRow].map((__, displayCol) => {
                     const rowIndex = flipped ? boardSize - 1 - displayRow : displayRow;
@@ -441,7 +569,9 @@ export function LocalDraughtsGame({
                           beginDrag(
                             event,
                             key,
-                            piece.king ? "♛" : "●",
+                            piece.king ? "q" : "p",
+                            piece.color,
+                            piece.king ? "q" : "p",
                           );
                         }}
                         onClick={() => {
@@ -489,6 +619,7 @@ export function LocalDraughtsGame({
                   />
                 )}
               </div>
+              </div>
 
               <div
                 className={`mt-3 flex items-center gap-3 rounded-xl border px-3 py-2 ${
@@ -500,7 +631,7 @@ export function LocalDraughtsGame({
                 <span className="flex size-10 items-center justify-center rounded-xl bg-white/[0.08]">
                   <span
                     className={`size-6 rounded-full border-[3px] ${
-                      humanColor === "w" ? "border-[#eef0dc] bg-[#f7f5e9]" : "border-line bg-surface-3"
+                      humanColor === "w" ? "border-[#ffffff] bg-[#ffffff]" : "border-[#000000] bg-[#000000]"
                     }`}
                   />
                 </span>

@@ -41,6 +41,7 @@ import { GameResultModal } from "@/components/games/game-result-modal";
 import { SessionScore } from "./session-score";
 import { OpponentProfileModal } from "@/components/match/opponent-profile-modal";
 import { DragGhost } from "@/components/games/drag-ghost";
+import { ChessPieceSVG } from "@/components/chess/chess-piece-svg";
 import { useBoardTouchGuard } from "@/components/games/use-board-touch-guard";
 import { animationMs } from "@/lib/board-prefs";
 import { useBoardPrefs } from "@/lib/client/board-prefs-store";
@@ -144,11 +145,6 @@ interface LastMoveMotion {
   animate: boolean;
 }
 
-const CHESS_PIECES: Record<PlayerColor, Record<PieceSymbol, string>> = {
-  w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
-  b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" },
-};
-
 const coordinateKey = ({ row, col }: DraughtsCoordinate) => `${row},${col}`;
 
 function replayChess(moves: OnlinePly[]): Chess {
@@ -164,11 +160,22 @@ function replayChess(moves: OnlinePly[]): Chess {
   return game;
 }
 
+function getKingSquare(game: Chess, color: "w" | "b"): Square | null {
+  for (const [r, squares] of game.board().entries()) {
+    for (const [f, p] of squares.entries()) {
+      if (p?.type === "k" && p.color === color) {
+        return String.fromCharCode(97 + f) + String(8 - r) as Square;
+      }
+    }
+  }
+  return null;
+}
+
 // Apparence des pièces : la même pour le plateau et pour le calque d'animation.
 const DRAUGHTS_DISC =
-  "relative flex size-[84%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)]";
+  "relative flex size-[90%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)]";
 const draughtsColors = (color: string) =>
-  color === "w" ? "border-[#cfc9b6] bg-[#f1ece0] text-zinc-700" : "border-[#14100d] bg-[#2b241f] text-amber-200";
+  color === "w" ? "border-[#ffffff] bg-[#ffffff] text-black" : "border-[#000000] bg-[#000000] text-white";
 const CHESS_GLYPH = "text-[clamp(1.6rem,7.5vw,3.6rem)] leading-none text-zinc-900 drop-shadow-[0_1px_0_rgb(255_255_255/0.25)]";
 
 function renderDraughtsGhost(piece: { color: string; king: boolean }) {
@@ -176,7 +183,13 @@ function renderDraughtsGhost(piece: { color: string; king: boolean }) {
 }
 
 function renderChessGhost(color: "w" | "b", type: string) {
-  return <span className={CHESS_GLYPH}>{CHESS_PIECES[color][type as PieceSymbol]}</span>;
+  return (
+    <ChessPieceSVG
+      color={color}
+      type={type as PieceSymbol}
+      size={84}
+    />
+  );
 }
 
 function replayDraughts(
@@ -1733,7 +1746,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           )}
           <div
             ref={boardZoneRef}
-            className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-2 sm:p-3 lg:p-4 rounded-md border-[3px] border-board-frame shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:rounded-xl sm:border-[6px]"
+            className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-2 sm:p-3 lg:p-4 rounded-xl border-[4px] border-black/40 shadow-[0_30px_80px_-24px_rgb(0_0_0/0.9)] sm:rounded-xl sm:border-[8px]"
             style={{
               gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
               ...(boardFullscreen
@@ -1754,45 +1767,46 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                   (move) => move.from === selectedSquare && move.to === square,
                 );
                 const isLast = isLastSquare(square);
+                const isCheckKing = chessGame.inCheck() && piece?.type === "k" && square === getKingSquare(chessGame, chessGame.turn() as "w" | "b");
                 const light = (row + col) % 2 === 0;
+                const isCaptureSquare = isDestination && piece !== null;
                 return (
                   <button
                     key={square}
                     type="button"
                     data-square={square}
-                    aria-label={`${square}${piece ? `, ${piece.color === "w" ? "blanche" : "noire"}` : ""}`}
+                    aria-label={`${square}${piece ? `, ${piece.color === "w" ? "blanche" : "noire"} ${piece.type}` : ""}`}
                     disabled={!isYourTurn}
                     onPointerDown={(event) => {
                       if (piece?.color !== match.playerColor || !isYourTurn) return;
                       setSelectedSquare(square);
-                      beginDrag(event, square, CHESS_PIECES[piece.color][piece.type]);
+                      beginDrag(event, square, piece.type, piece.color as "w" | "b", piece.type);
                     }}
                     onClick={() => {
                       if (!consumeClick()) selectChessSquare(square);
                     }}
                     className={[
-                      "relative flex aspect-square items-center justify-center touch-none select-none text-[clamp(1.6rem,7.5vw,3.6rem)] leading-none focus:z-10 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-accent",
-                      light ? "bg-board-light text-zinc-900" : "bg-board-dark text-zinc-900",
-                      isLast ? "after:absolute after:inset-0 after:bg-[rgb(155_199_0/0.38)]" : "",
-                      isSelected ? "ring-4 ring-inset ring-accent-strong" : "",
-                    ].join(" ")}
+                      "board-square relative flex aspect-square items-center justify-center touch-none select-none focus:z-10 focus:outline-none",
+                      light ? "bg-board-light" : "bg-board-dark",
+                      isSelected ? "is-selected" : "",
+                      isLast ? "is-last-move" : "",
+                      isCheckKing ? "is-check" : "",
+                      isCaptureSquare ? "is-capture" : "",
+                      isDestination && !isCaptureSquare ? "is-legal-move" : "",
+                      isYourTurn ? "cursor-pointer" : "cursor-default",
+                    ].filter(Boolean).join(" ")}
                   >
-                    {boardPrefs.legalMoves && isDestination && (
-                      <span
-                        aria-hidden="true"
-                        className={`absolute z-[1] rounded-full ${piece ? "inset-1 border-4 border-zinc-900/25" : "size-[28%] bg-zinc-900/25"}`}
-                      />
-                    )}
                     {piece && !motion.isHidden(square) && (
                       <span
                         key={motion.promotionKey === square ? `promo${lastMoveMotion?.moveId ?? plyCount}` : "p"}
                         className={`absolute inset-0 z-[2] flex items-center justify-center ${drag?.from === square ? "opacity-0" : ""}`}
                       >
-                        <span
-                          className={`piece-base piece-glyph ${CHESS_GLYPH} ${isSelected ? "piece-selected" : ""} ${motion.promotionKey === square ? "piece-promote" : ""}`}
-                        >
-                          {CHESS_PIECES[piece.color][piece.type]}
-                        </span>
+                        <ChessPieceSVG
+                          color={piece.color as "w" | "b"}
+                          type={piece.type}
+                          size={isSelected ? 100 : 95}
+                          className={`${isSelected ? "piece-selected" : ""} ${motion.promotionKey === square ? "piece-promote" : ""}`}
+                        />
                       </span>
                     )}
                     {displayCol === 0 && (
@@ -1838,7 +1852,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                       onPointerDown={(event) => {
                         if (piece?.color !== match.playerColor || !isYourTurn) return;
                         setSelectedSquare(key);
-                        beginDrag(event, key, piece.king ? "♛" : "●");
+                        beginDrag(event, key, piece.king ? "q" : "p", piece.color, piece.king ? "q" : "p");
                       }}
                       onClick={() => {
                         if (!consumeClick() && playable) selectDraughtsSquare(coordinate);
@@ -1965,7 +1979,13 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         >
           {match.gameType === "CHECKERS"
             ? renderDraughtsGhost({ color: match.playerColor, king: drag?.piece === "♛" })
-            : <span className={CHESS_GLYPH}>{drag?.piece}</span>}
+            : drag && (
+                <ChessPieceSVG
+                  color={drag.color}
+                  type={drag.type}
+                  size={drag.size}
+                />
+              )}
         </DragGhost>
       </section>
 

@@ -42,6 +42,7 @@
     "socket.io": "^4.8.4",
     "socket.io-client": "^4.8.4",
     "tailwind-merge": "^3.7.0",
+    "three": "^0.187.0",
     "tsx": "^4.23.15",
     "zustand": "^5.0.16"
   },
@@ -50,6 +51,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "prisma": "^6.19.3",

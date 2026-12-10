@@ -5,7 +5,8 @@ import {
   ArrowLeft,
   Bot,
   Check,
-  Circle,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Swords,
 } from "lucide-react";
@@ -16,6 +17,7 @@ import { requestComputerMove } from "@/lib/game-ai-client";
 import { playPieceMoveSound, waitForOpponent } from "@/lib/game-feedback";
 import { planChessMove, shouldAnimateMove, usePieceMotion } from "@/components/board/motion-plans";
 import { PieceMotionLayer, prefersReducedMotion } from "@/components/board/piece-motion";
+import { ChessPieceSVG } from "@/components/chess/chess-piece-svg";
 import { animationMs } from "@/lib/board-prefs";
 import { useBoardPrefs } from "@/lib/client/board-prefs-store";
 import { DifficultySelector } from "@/components/games/difficulty-selector";
@@ -26,24 +28,9 @@ import { useBoardTouchGuard } from "@/components/games/use-board-touch-guard";
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
 
-const PIECES: Record<"w" | "b", Record<PieceSymbol, string>> = {
-  w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
-  b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" },
-};
-
 interface LastMove {
   from: Square;
   to: Square;
-}
-
-// Apparence des pièces : identique sur le plateau et dans le calque d'animation.
-const glyphClasses = (color: "w" | "b") =>
-  `select-none text-[clamp(1.7rem,7vw,3.8rem)] leading-none ${
-    color === "w" ? "text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]" : "text-accent-ink drop-shadow-[0_1px_1px_rgba(255,255,255,0.45)]"
-  }`;
-
-function renderPieceGhost(color: "w" | "b", type: string) {
-  return <span className={glyphClasses(color)}>{PIECES[color][type as PieceSymbol]}</span>;
 }
 
 interface LocalChessGameProps {
@@ -94,10 +81,46 @@ export function LocalChessGame({
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
   const [difficulty, setDifficulty] = useState(initialDifficulty);
   const [engineError, setEngineError] = useState("");
+  const [boardFullscreen, setBoardFullscreen] = useState(false);
+  const [boardFullscreenElement, setBoardFullscreenElement] = useState<HTMLDivElement | null>(null);
+  const [isPremium, setIsPremium] = useState<boolean | null>(null);
+  const [adCountdown, setAdCountdown] = useState(0);
   const boardPrefs = useBoardPrefs();
   // Numéro de partie utilisé pour garder des identifiants d'animation uniques.
   const [gameSeq, setGameSeq] = useState(0);
   const boardZoneRef = useBoardTouchGuard();
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setBoardFullscreen(false);
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled) setIsPremium(Boolean(data?.user?.isPremium));
+      })
+      .catch(() => {
+        if (!cancelled) setIsPremium(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Compte à rebours de la publicité pour les utilisateurs non Premium.
+  useEffect(() => {
+    if (adCountdown <= 0) return;
+    const timer = window.setInterval(() => {
+      setAdCountdown((c) => (c <= 1 ? 0 : c - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [adCountdown]);
 
   const game = replayHistory(moveHistory);
   const isGameOver = game.isGameOver();
@@ -242,6 +265,41 @@ export function LocalChessGame({
     setGameSeq((value) => value + 1);
   }
 
+  const undoMove = useCallback(() => {
+    if (moveHistory.length === 0) return;
+    if (isGameOver) return;
+    if (isPremium === false && adCountdown === 0) {
+      setAdCountdown(5);
+      return;
+    }
+    setMoveHistory((previous) => previous.slice(0, -1));
+    setSelectedSquare(null);
+    setLegalDestinations([]);
+    setLastMove(null);
+    setEngineError("");
+    if (adCountdown > 0) setAdCountdown(0);
+  }, [moveHistory.length, isGameOver, isPremium, adCountdown]);
+
+  const enterBoardFullscreen = useCallback(() => {
+    setBoardFullscreen(true);
+    const el = boardFullscreenElement;
+    if (el?.requestFullscreen) {
+      void el.requestFullscreen().catch((error) => {
+        console.error("Plein écran indisponible :", error);
+        setBoardFullscreen(false);
+      });
+    }
+  }, [boardFullscreenElement]);
+
+  const exitBoardFullscreen = useCallback(() => {
+    setBoardFullscreen(false);
+    if (document.fullscreenElement === boardFullscreenElement) {
+      void document.exitFullscreen().catch((error) => {
+        console.error("Impossible de quitter le plein écran :", error);
+      });
+    }
+  }, [boardFullscreenElement]);
+
   const motionCandidate = useMemo(() => {
     const last = replayHistory(moveHistory).history({ verbose: true }).at(-1);
     if (!last) return null;
@@ -256,6 +314,16 @@ export function LocalChessGame({
       },
     });
   }, [moveHistory, gameSeq, flipped]);
+
+  function renderPieceGhost(color: "w" | "b", type: string) {
+    return (
+      <ChessPieceSVG
+        color={color}
+        type={type as PieceSymbol}
+        size={84}
+      />
+    );
+  }
   const lastMoverColor = moveHistory.length % 2 === 1 ? "w" : "b";
   const motion = usePieceMotion(
     motionCandidate,
@@ -314,6 +382,33 @@ export function LocalChessGame({
               <RotateCcw size={16} />
               Nouvelle partie
             </button>
+            <button
+              type="button"
+              onClick={boardFullscreen ? exitBoardFullscreen : enterBoardFullscreen}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-white/75 transition hover:border-emerald-200/30 hover:text-white"
+              aria-label={boardFullscreen ? "Quitter le plein écran" : "Afficher le plateau en plein écran"}
+              title={boardFullscreen ? "Quitter le plein écran" : "Plein écran"}
+            >
+              {boardFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              <span className="hidden sm:inline">{boardFullscreen ? "Quitter le plein écran" : "Plein écran"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={undoMove}
+              disabled={moveHistory.length === 0 || isGameOver}
+              className={`inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium transition ${isPremium === false && adCountdown === 0 ? "text-white/40 hover:text-white/60" : "text-white/75 hover:text-white hover:border-emerald-200/30"}`}
+              aria-label="Revenir au coup précédent"
+              title={moveHistory.length === 0 ? "Aucun coup à annuler" : isPremium === false && adCountdown === 0 ? "Publicité requise (hors Premium)" : "Revenir au coup précédent"}
+            >
+              <ArrowLeft size={16} />
+              <span className="hidden sm:inline">
+                {isPremium === false && adCountdown > 0
+                  ? `Publicité ${adCountdown}s…`
+                  : isPremium === false && adCountdown === 0
+                    ? "Publicité requise"
+                    : "Annuler le coup"}
+              </span>
+            </button>
           </div>
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.65fr)]">
@@ -341,9 +436,30 @@ export function LocalChessGame({
               </div>
 
               <div
-                ref={boardZoneRef}
-                className="board-touch-zone relative grid touch-none select-none grid-cols-8 overflow-hidden rounded-xl border border-black/30"
+                className={
+                  boardFullscreen
+                    ? "fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col items-center justify-center bg-canvas px-2 pt-[calc(env(safe-area-inset-top)+3.5rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
+                    : "relative"
+                }
               >
+                {boardFullscreen && (
+                  <button
+                    type="button"
+                    onClick={exitBoardFullscreen}
+                    className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white shadow-lg"
+                    aria-label="Quitter le plein écran du plateau"
+                  >
+                    <Minimize2 className="size-4" />
+                    Fermer
+                  </button>
+                )}
+                <div
+                  ref={(el) => {
+                    boardZoneRef(el);
+                    setBoardFullscreenElement(el);
+                  }}
+                  className="board-touch-zone relative grid touch-none select-none grid-cols-8 overflow-hidden aspect-square w-full max-w-full p-2 sm:p-3 lg:p-4 rounded-xl border-[4px] border-black/40 shadow-[0_30px_80px_-24px_rgb(0_0_0/0.9)] sm:border-[8px]"
+                >
                 {Array.from({ length: 8 }, (_, row) =>
                   FILES.map((file, column) => {
                     // Case affichée → case réelle (rotation de 180° si échiquier retourné).
@@ -357,6 +473,7 @@ export function LocalChessGame({
                     const isLastMoveSquare =
                       lastMove?.from === square || lastMove?.to === square;
                     const isCheckedKing = checkedKing === square;
+                    const isCaptureSquare = isLegalDestination && piece !== null;
 
                     return (
                       <button
@@ -373,42 +490,31 @@ export function LocalChessGame({
                         onPointerDown={(event) => {
                           if (!isHumanTurn || piece?.color !== humanColor) return;
                           selectSquare(square);
-                          beginDrag(event, square, PIECES[piece.color][piece.type]);
+                          beginDrag(event, square, piece.type, piece.color as "w" | "b", piece.type);
                         }}
                         className={[
-                          "relative flex aspect-square touch-none select-none items-center justify-center transition-colors focus:z-10 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-emerald-300",
+                          "board-square relative flex aspect-square touch-none select-none items-center justify-center transition-colors duration-150 focus:z-10 focus:outline-none",
                           isLight ? "bg-board-light" : "bg-board-dark",
-                          isLastMoveSquare ? "after:absolute after:inset-0 after:bg-amber-300/25" : "",
-                          isCheckedKing ? "bg-red-500/75" : "",
-                          isSelected ? "ring-4 ring-inset ring-emerald-300" : "",
+                          isSelected ? "is-selected" : "",
+                          isLastMoveSquare ? "is-last-move" : "",
+                          isCheckedKing ? "is-check" : "",
+                          isCaptureSquare ? "is-capture" : "",
+                          isLegalDestination && !isCaptureSquare ? "is-legal-move" : "",
                           isHumanTurn ? "cursor-pointer" : "cursor-default",
-                        ].join(" ")}
+                        ].filter(Boolean).join(" ")}
                       >
-                        {isLegalDestination && (
-                          <span className="absolute inset-0 z-[1] flex items-center justify-center">
-                            {piece ? (
-                              <span className="size-[82%] rounded-full border-[5px] border-emerald-950/45 sm:border-[7px]" />
-                            ) : (
-                              <Circle
-                                aria-hidden="true"
-                                className="size-3 fill-emerald-950/35 text-emerald-950/35 sm:size-4"
-                              />
-                            )}
-                          </span>
-                        )}
                         {piece && !motion.isHidden(square) && (
                           <span
                             key={motion.promotionKey === square ? `promo${gameSeq}:${moveHistory.length}` : "p"}
                             aria-hidden="true"
                             className={`absolute inset-0 z-[2] flex items-center justify-center ${drag?.from === square ? "opacity-0" : ""}`}
                           >
-                            <span
-                              className={`piece-base piece-glyph ${glyphClasses(piece.color)} ${isSelected ? "piece-selected" : ""} ${
-                                motion.promotionKey === square ? "piece-promote" : ""
-                              }`}
-                            >
-                              {PIECES[piece.color][piece.type]}
-                            </span>
+                            <ChessPieceSVG
+                              color={piece.color as "w" | "b"}
+                              type={piece.type}
+                              size={isSelected ? 100 : 95}
+                              className={`${isSelected ? "piece-selected" : ""} ${motion.promotionKey === square ? "piece-promote" : ""}`}
+                            />
                           </span>
                         )}
                         {column === 0 && (
@@ -444,6 +550,7 @@ export function LocalChessGame({
                     onDone={motion.finish}
                   />
                 )}
+              </div>
               </div>
 
               <div
@@ -582,7 +689,13 @@ export function LocalChessGame({
         </section>
       </div>
       <DragGhost drag={drag}>
-        <span className={glyphClasses(humanColor)}>{drag?.piece}</span>
+        {drag && (
+          <ChessPieceSVG
+            color={drag.color}
+            type={drag.type}
+            size={drag.size}
+          />
+        )}
       </DragGhost>
       {result && (
         <GameResultModal
