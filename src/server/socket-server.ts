@@ -15,7 +15,7 @@ import {
 } from "../lib/auth/session";
 import { escrowGameBet, InsufficientBetBalanceError } from "../lib/economy/game-bets";
 import { prisma } from "../lib/prisma";
-import { abortMatch, settleMatch } from "../lib/scoring/settle-match";
+import { abortMatch, MatchSettlementError, settleMatch } from "../lib/scoring/settle-match";
 import {
   closeExpiredTimedTournaments,
   reconcileTournamentGames,
@@ -58,6 +58,7 @@ import type {
   JoinQueuePayload,
   MatchmakingCriteria,
   MatchmakingStrategy,
+  MoveAck,
   OnlinePly,
   ServerToClientEvents,
   SpectatorClientToServerEvents,
@@ -68,6 +69,11 @@ import {
   type PlayerProfile,
   type QueueEntry,
 } from "./matchmaking-queue";
+import {
+  evaluateMoveAdmission,
+  ProcessedMoveIds,
+  type MoveRejectCode,
+} from "./move-protocol";
 
 // Délai de grâce pour reconnexion après déconnexion temporaire.
 // 2 minutes : laisse le temps à un mobile de basculer Wi-Fi → données mobiles.
@@ -155,6 +161,10 @@ interface ActiveMatch {
   noShowTimer: NodeJS.Timeout | null;
   /** Derniers messages de la salle (mémoire du serveur, renvoyés à l'entrée). */
   chatHistory: ChatMessagePayload[];
+  /** `moveId` déjà traités (déduplication des coups rejoués par le réseau). */
+  processedMoveIds: ProcessedMoveIds;
+  /** Chaîne de persistance séquentielle de `movesHistory` (photo complète à chaque coup). */
+  movesPersistChain: Promise<void>;
 }
 
 const CHAT_HISTORY_LIMIT = 50;
@@ -305,6 +315,33 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       status: match.status,
       winnerId: match.winnerId,
     });
+  };
+
+  /**
+   * Persiste l'historique complet des coups (`movesHistory`) sans bloquer la
+   * diffusion du coup : un simple UPDATE par coup, sérialisé par partie.
+   * C'est la photo complète qui est écrite, donc un échec est résorbé au coup
+   * suivant. Sans cela, un redémarrage du serveur repartirait d'une partie
+   * sans aucun coup (l'état en mémoire est la seule source pendant la partie).
+   */
+  const persistMovesHistory = (match: ActiveMatch): Promise<void> => {
+    const snapshot = match.moves;
+    match.movesPersistChain = match.movesPersistChain
+      .then(async () => {
+        await prisma.match.update({
+          where: { id: match.matchId },
+          data: {
+            movesHistory: snapshot as unknown as Prisma.InputJsonValue,
+          },
+        });
+      })
+      .catch((error: unknown) => {
+        console.error(
+          "Persistance de l'historique des coups impossible (nouvel essai au coup suivant) :",
+          error,
+        );
+      });
+    return match.movesPersistChain;
   };
 
   const publishPresence = (): void => {
@@ -465,6 +502,8 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       joinedPlayerIds: new Set(),
       noShowTimer: null,
       chatHistory: [],
+      processedMoveIds: new ProcessedMoveIds(),
+      movesPersistChain: Promise.resolve(),
     };
     if (match.gameType === "CHESS") {
       match.chessGame = rebuildChessPosition(match.moves);
@@ -799,14 +838,48 @@ export function attachSocketServer(httpServer: HttpServer): Server {
           ? MatchStatus.ABANDONED
           : MatchStatus.FINISHED;
 
-      const result = await settleMatch({
-        matchId: match.matchId,
-        winnerId,
-        whiteRemainingPieces: pieces.white,
-        blackRemainingPieces: pieces.black,
-        finalStatus,
-        result: winnerId === null ? "DRAW" : winnerId === match.playerIds[0] ? "WIN" : "LOSS",
-      });
+      // Garantie finale : l'historique complet doit être en base avant le règlement.
+      await persistMovesHistory(match);
+
+      let result: Awaited<ReturnType<typeof settleMatch>>;
+      try {
+        result = await settleMatch({
+          matchId: match.matchId,
+          winnerId,
+          whiteRemainingPieces: pieces.white,
+          blackRemainingPieces: pieces.black,
+          finalStatus,
+          result: winnerId === null ? "DRAW" : winnerId === match.playerIds[0] ? "WIN" : "LOSS",
+        });
+      } catch (error) {
+        // Règlement déjà enregistré (double clôture simultanée, abandon pendant
+        // une validation…) : la partie est terminée en base, on termine
+        // proprement la clôture locale au lieu de faire échouer l'appelant.
+        if (!(error instanceof MatchSettlementError) || error.code !== "ALREADY_SETTLED") {
+          throw error;
+        }
+        console.warn(`Partie ${match.matchId} déjà réglée : clôture locale uniquement.`);
+        result = {
+          scoreDelta: 0,
+          whitePointsChange: 0,
+          blackPointsChange: 0,
+          whiteBalance: match.whitePointsBalance ?? 0,
+          blackBalance: match.blackPointsBalance ?? 0,
+          whiteEloChange: 0,
+          blackEloChange: 0,
+          whiteEloBalance: match.whiteEloBalance ?? 0,
+          blackEloBalance: match.blackEloBalance ?? 0,
+          betSettled: false,
+          betAmount: 0,
+          whiteResult: winnerId === null ? "DRAW" : winnerId === match.playerIds[0] ? "WIN" : "LOSS",
+          blackResult: winnerId === null ? "DRAW" : winnerId === match.playerIds[1] ? "WIN" : "LOSS",
+          mode: match.mode,
+          moneyStake: match.stakeAmount,
+          whiteMoneyChange: 0,
+          blackMoneyChange: 0,
+          moneyCommission: 0,
+        };
+      }
 
       match.status = finalStatus;
       match.winnerId = winnerId;
@@ -969,29 +1042,61 @@ export function attachSocketServer(httpServer: HttpServer): Server {
     matchId: string,
     rawMove: unknown,
     moveId?: string,
+    expectedPly?: number,
+    ack?: (result: MoveAck) => void,
   ): Promise<void> => {
-    const rejectMove = (message: string) => {
+    const match = await loadMatch(matchId);
+    let ackSent = false;
+    const sendAck = (result: MoveAck) => {
+      if (ackSent) return;
+      ackSent = true;
+      ack?.(result);
+    };
+    const rejectMove = (message: string, code: MoveRejectCode = "SERVER_ERROR") => {
       socket.emit("server_error", {
         message,
         ...(moveId ? { moveId } : {}),
+        code,
+        ply: match?.moves.length ?? 0,
       });
+      sendAck({ ok: false, code, ply: match?.moves.length ?? 0 });
     };
-    const match = await loadMatch(matchId);
     const playerId = socket.data.playerId;
     if (!match || !match.playerIds.includes(playerId)) {
-      rejectMove("Vous ne participez pas à cette partie.");
+      rejectMove("Vous ne participez pas à cette partie.", "NOT_PARTICIPANT");
       return;
     }
     if (!isJoinedSocket(socket)) {
-      rejectMove("Reconnectez-vous à la partie pour jouer.");
+      rejectMove("Reconnectez-vous à la partie pour jouer.", "NOT_JOINED");
       return;
     }
     if (match.status !== "IN_PROGRESS") {
-      rejectMove("Cette partie est terminée.");
+      rejectMove("Cette partie est terminée.", "MATCH_FINISHED");
+      return;
+    }
+    // Déduplication + version : un coup rejoué ou joué sur un état périmé ne
+    // doit jamais être appliqué deux fois ni sur la mauvaise position.
+    const admission = evaluateMoveAdmission({
+      moveId,
+      expectedPly,
+      currentPly: match.moves.length,
+      duplicate: match.processedMoveIds.has(moveId),
+    });
+    if (!admission.accept) {
+      if (admission.code === "VERSION_MISMATCH") {
+        // Resynchronisation immédiate du demandeur avec l'état officiel.
+        void sendMatchState(socket, match).catch(() => undefined);
+      }
+      rejectMove(
+        admission.code === "DUPLICATE_MOVE"
+          ? "Ce coup a déjà été validé."
+          : "Votre plateau n’est plus synchronisé avec la partie.",
+        admission.code,
+      );
       return;
     }
     if (match.processingMove || match.processingAction) {
-      rejectMove("Une action est en cours de validation. Réessayez.");
+      rejectMove("Une action est en cours de validation. Réessayez.", "BUSY");
       return;
     }
 
@@ -1025,6 +1130,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         const moverTime = playerColor === "w" ? match.whiteTimeMs : match.blackTimeMs;
         if ((moverTime ?? 0) <= 0) {
           const winnerId = playerColor === "w" ? match.playerIds[1] : match.playerIds[0];
+          sendAck({ ok: false, code: "MATCH_FINISHED", ply: match.moves.length });
           await finishMatch(match, winnerId, "TIME_OUT");
           return;
         }
@@ -1047,14 +1153,14 @@ export function attachSocketServer(httpServer: HttpServer): Server {
             (typeof rawMove.promotion !== "string" ||
               !["q", "r", "b", "n"].includes(rawMove.promotion)))
         ) {
-          rejectMove("Coup d’échecs invalide.");
+          rejectMove("Coup d’échecs invalide.", "INVALID_MOVE");
           return;
         }
 
         const game = getChessPosition(match);
         chessGameForMove = game;
         if (game.turn() !== playerColor) {
-          rejectMove("Ce n’est pas votre tour.");
+          rejectMove("Ce n’est pas votre tour.", "NOT_YOUR_TURN");
           return;
         }
 
@@ -1066,7 +1172,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
           });
           chessMoveApplied = true;
         } catch {
-          rejectMove("Ce coup d’échecs est illégal.");
+          rejectMove("Ce coup d’échecs est illégal.", "ILLEGAL_MOVE");
           return;
         }
         normalizedMove = {
@@ -1083,20 +1189,20 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         const boardSize = match.draughtsVariant === "ENGLISH" ? 8 : 10;
         const move = parseDraughtsPly(rawMove, boardSize);
         if (!move || move.kind !== "CHECKERS") {
-          rejectMove("Coup de dames invalide.");
+          rejectMove("Coup de dames invalide.", "INVALID_MOVE");
           return;
         }
 
         const position = rebuildDraughtsPosition(match);
         if (position.turn !== playerColor) {
-          rejectMove("Ce n’est pas votre tour.");
+          rejectMove("Ce n’est pas votre tour.", "NOT_YOUR_TURN");
           return;
         }
         const legalMove = getLegalDraughtsMoves(position).find((candidate) =>
           sameDraughtsMove(candidate, move),
         );
         if (!legalMove) {
-          rejectMove("Ce coup de dames est illégal.");
+          rejectMove("Ce coup de dames est illégal.", "ILLEGAL_MOVE");
           return;
         }
         const nextPosition = applyDraughtsMove(position, legalMove);
@@ -1113,10 +1219,12 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         }
       }
 
-      // Mise à jour de l'état en mémoire uniquement (source de vérité pendant la partie).
-      // La persistance DB (MatchMove, Match.plyCount) est différée à la fin de partie
-      // via settleMatch(), ce qui évite une transaction SQL sur chaque coup.
+      // État en mémoire = source de vérité pendant la partie ; l'historique
+      // complet est persisté en arrière-plan (un UPDATE sérialisé par coup,
+      // sans transaction) pour survivre à un redémarrage du serveur.
       match.moves = [...match.moves, normalizedMove];
+      match.processedMoveIds.add(moveId);
+      void persistMovesHistory(match);
       if (nextDraughtsPosition) match.draughtsPosition = nextDraughtsPosition;
       const ownMoveAnimationEnabled = await getSetting("match.ownMoveAnimationsEnabled");
       // Comme sur Lichess : l'offre reste valable pendant le coup de son auteur ;
@@ -1144,6 +1252,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
           ownMoveAnimationEnabled,
         });
       }
+      sendAck({ ok: true, ply: match.moves.length });
 
       if (isFinished) {
         if (!(await finishMatch(match, winnerId, "GAME_OVER"))) {
@@ -1159,7 +1268,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
     } catch (error) {
       if (chessMoveApplied) chessGameForMove?.undo();
       console.error("Erreur lors de la validation du coup :", error);
-      rejectMove("Le serveur n’a pas pu valider ce coup.");
+      rejectMove("Le serveur n’a pas pu valider ce coup.", "SERVER_ERROR");
     } finally {
       match.processingMove = false;
       if (match.status === "IN_PROGRESS") scheduleTurnTimeout(match);
@@ -1315,8 +1424,16 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       for (let attempt = 0; attempt < 40 && match.status === "IN_PROGRESS"; attempt += 1) {
         if (!match.processingMove && !match.processingAction) {
           const winnerId = match.playerIds.find((id) => id !== playerId) ?? null;
-          if (await finishMatch(match, winnerId, "RESIGNATION")) {
-            ended += 1;
+          try {
+            if (await finishMatch(match, winnerId, "RESIGNATION")) {
+              ended += 1;
+              break;
+            }
+          } catch (error) {
+            // Une partie qui ne se clôture pas (déjà réglée ailleurs, erreur
+            // transitoire) ne doit ni interrompre les autres abandons ni
+            // faire échouer toute la sortie : on journalise et on poursuit.
+            console.error(`Abandon impossible pour la partie ${id} :`, error);
             break;
           }
         }
@@ -1495,6 +1612,8 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       joinedPlayerIds: new Set(),
       noShowTimer: null,
       chatHistory: [],
+      processedMoveIds: new ProcessedMoveIds(),
+      movesPersistChain: Promise.resolve(),
       };
       matches.set(nextMatchId, nextMatch);
       for (const participantId of match.playerIds) {
@@ -1718,6 +1837,8 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       joinedPlayerIds: new Set(),
       noShowTimer: null,
       chatHistory: [],
+      processedMoveIds: new ProcessedMoveIds(),
+      movesPersistChain: Promise.resolve(),
     };
     matches.set(matchId, match);
     void selfSocket.join(matchId);
@@ -2109,7 +2230,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         });
     });
 
-    socket.on("make_move", (payload) => {
+    socket.on("make_move", (payload, ack) => {
       const moveId =
         isRecord(payload) &&
         typeof payload.moveId === "string" &&
@@ -2117,20 +2238,30 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         payload.moveId.length <= 128
           ? payload.moveId
           : undefined;
+      const expectedPly =
+        isRecord(payload) &&
+        typeof payload.expectedPly === "number" &&
+        Number.isInteger(payload.expectedPly) &&
+        payload.expectedPly >= 1
+          ? payload.expectedPly
+          : undefined;
       if (
         !isRecord(payload) ||
         typeof payload.matchId !== "string" ||
         !Object.hasOwn(payload, "move") ||
-        (payload.moveId !== undefined && !moveId)
+        (payload.moveId !== undefined && !moveId) ||
+        (payload.expectedPly !== undefined && expectedPly === undefined)
       ) {
         socket.emit("server_error", {
           message: "Coup invalide.",
           ...(moveId ? { moveId } : {}),
+          code: "INVALID_MOVE",
         });
+        ack?.({ ok: false, code: "INVALID_MOVE" });
         return;
       }
 
-      void handleMakeMove(socket, payload.matchId, payload.move, moveId);
+      void handleMakeMove(socket, payload.matchId, payload.move, moveId, expectedPly, ack);
     });
 
     socket.on("request_rematch", (payload) => {
@@ -3013,6 +3144,12 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         ? matches.get(joinedMatchId)
         : undefined;
       if (!activeMatch) {
+        joinedMatchSockets.delete(playerId);
+        return;
+      }
+      // Si le joueur s'est déjà reconnecté sur une nouvelle socket, la
+      // déconnexion de l'ancienne ne doit pas déclencher la grâce de reconnexion.
+      if (connectedPlayers.has(playerId)) {
         joinedMatchSockets.delete(playerId);
         return;
       }

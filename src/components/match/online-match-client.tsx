@@ -67,6 +67,7 @@ import {
   type DrawRules,
 } from "@/lib/engine/draw-rules";
 import { playPieceMoveSound } from "@/lib/game-feedback";
+import { classifyIncomingPly } from "@/server/move-protocol";
 import type {
   ClientToServerEvents,
   OnlineDraughtsPly,
@@ -135,6 +136,8 @@ interface OptimisticMove {
   ply: number;
   move: OnlinePly;
   animate: boolean;
+  /** Coup posé au glisser : la pièce est déjà à destination, pas de rejeu. */
+  instant?: boolean;
 }
 
 interface LastMoveMotion {
@@ -143,6 +146,7 @@ interface LastMoveMotion {
   playerId: string;
   ply: number;
   animate: boolean;
+  instant?: boolean;
 }
 
 const coordinateKey = ({ row, col }: DraughtsCoordinate) => `${row},${col}`;
@@ -173,9 +177,11 @@ function getKingSquare(game: Chess, color: "w" | "b"): Square | null {
 
 // Apparence des pièces : la même pour le plateau et pour le calque d'animation.
 const DRAUGHTS_DISC =
-  "relative flex size-[90%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)]";
+  "relative flex size-[92%] items-center justify-center rounded-full overflow-hidden border-3 shadow-[0_4px_12px_rgb(0_0_0/0.55)]";
 const draughtsColors = (color: string) =>
-  color === "w" ? "border-[#ffffff] bg-[#ffffff] text-black" : "border-[#000000] bg-[#000000] text-white";
+  color === "w"
+    ? "border-[#d4d0c4]/80 bg-gradient-to-b from-[#ffffff] via-[#f0ece0] to-[#e8dcc8] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.15),inset_2px_-2px_8px_rgb(255_255_255/0.6)]"
+    : "border-[#1a1a1a]/80 bg-gradient-to-b from-[#3a3a3a] via-[#1a1a1a] to-[#000000] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.6),inset_2px_-2px_8px_rgb(255_255_255/0.15)]";
 const CHESS_GLYPH = "text-[clamp(1.6rem,7.5vw,3.6rem)] leading-none text-zinc-900 drop-shadow-[0_1px_0_rgb(255_255_255/0.25)]";
 
 function renderDraughtsGhost(piece: { color: string; king: boolean }) {
@@ -284,17 +290,10 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const matchRef = useRef<MatchState | null>(null);
   const optimisticMoveRef = useRef<OptimisticMove | null>(null);
   const pendingMoveIdRef = useRef<string | null>(null);
+  const pendingMoveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
   const chatViewport = useVisualViewport(chatOpen);
-
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      if (!document.fullscreenElement) setBoardFullscreen(false);
-    };
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, []);
 
   useEffect(() => {
     matchRef.current = match;
@@ -328,6 +327,23 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       });
     }
   }, [boardFullscreenElement]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setBoardFullscreen(!!document.fullscreenElement);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && (boardFullscreen || document.fullscreenElement)) {
+        exitBoardFullscreen();
+      }
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [boardFullscreen, exitBoardFullscreen]);
   const betAmountInputRef = useRef<HTMLInputElement | null>(null);
   const counterBetAmountInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -386,16 +402,13 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     const rejoinMatch = () => {
       if (!matchId || isRejoining || !socket.connected) return;
       isRejoining = true;
+      // Un seul join_match : Socket.IO garantit l'envoi tant que la socket est
+      // connectée (les emits hors connexion sont bufferisés). Rejouer ce join
+      // ne ferait que provoquer un second match_state destructeur pour
+      // l'animation optimistic en cours.
       socket.emit("join_match", { matchId });
-      // Réessayer une fois si le join n'aboutit pas (serveur encore en train de traiter).
-      const retry = setTimeout(() => {
-        if (isRejoining) {
-          socket.emit("join_match", { matchId });
-        }
-      }, 1_500);
       setTimeout(() => {
         isRejoining = false;
-        clearTimeout(retry);
       }, 3_000);
     };
 
@@ -432,8 +445,30 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       window.addEventListener("online", handleOnline);
     }
 
-    socket.on("server_error", ({ message, moveId }) => {
+    const clearPendingMoveTimeout = () => {
+      if (pendingMoveTimeoutRef.current) {
+        clearTimeout(pendingMoveTimeoutRef.current);
+        pendingMoveTimeoutRef.current = null;
+      }
+    };
+
+    socket.on("server_error", ({ message, moveId, code }) => {
+      // Coup déjà validé par le serveur : ne pas afficher d'erreur ni annuler
+      // l'optimiste, le move_accepted correspondant fait déjà foi.
+      if (code === "DUPLICATE_MOVE") return;
+      // Version désynchronisée : retour silencieux à l'état officiel du serveur.
+      if (code === "VERSION_MISMATCH") {
+        clearPendingMoveTimeout();
+        pendingMoveIdRef.current = null;
+        optimisticMoveRef.current = null;
+        setOptimisticMove(null);
+        setLastMoveMotion(null);
+        setPendingMove(false);
+        rejoinMatch();
+        return;
+      }
       if (moveId && pendingMoveIdRef.current === moveId) {
+        clearPendingMoveTimeout();
         pendingMoveIdRef.current = null;
         optimisticMoveRef.current = null;
         setOptimisticMove(null);
@@ -477,13 +512,38 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       };
       matchRef.current = nextMatch;
       setMatch(nextMatch);
-      optimisticMoveRef.current = null;
-      pendingMoveIdRef.current = null;
-      setOptimisticMove(null);
-      setLastMoveMotion(null);
+      // Réconciliation : un match_state reçu pendant qu'un coup optimiste est
+      // en vol (reconnexion, double join) ne doit annuler ni l'animation en
+      // cours ni faire sauter la pièce. Si le serveur n'a pas encore validé
+      // le coup (moves = ply-1), l'optimiste est conservé tel quel. S'il l'a
+      // validé, on nettoie l'optimiste mais on garde le même id d'animation :
+      // usePieceMotion ne rejoue pas un plan déjà terminé.
+      const pending = optimisticMoveRef.current;
+      const confirmsPending =
+        pending?.matchId === state.matchId && state.moves.length >= pending.ply;
+      const stillInFlight =
+        pending?.matchId === state.matchId && state.moves.length === pending.ply - 1;
+      if (confirmsPending) {
+        clearPendingMoveTimeout();
+        optimisticMoveRef.current = null;
+        pendingMoveIdRef.current = null;
+        setOptimisticMove(null);
+        setPendingMove(false);
+        setLastMoveMotion((current) =>
+          current?.matchId === state.matchId && current.ply === state.moves.length
+            ? current
+            : null,
+        );
+      } else if (!stillInFlight) {
+        clearPendingMoveTimeout();
+        optimisticMoveRef.current = null;
+        pendingMoveIdRef.current = null;
+        setOptimisticMove(null);
+        setLastMoveMotion(null);
+        setPendingMove(false);
+      }
       setWhiteTimeMs(state.whiteTimeMs);
       setBlackTimeMs(state.blackTimeMs);
-      setPendingMove(false);
       setSelectedSquare(null);
       setError("");
     });
@@ -497,6 +557,12 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       const pending = optimisticMoveRef.current;
       const newMove = state.move as OnlinePly | undefined;
       const newPly = state.ply ?? current.moves.length + 1;
+      // Trou de synchronisation : un move_accepted a été perdu entre-temps.
+      // Ne pas appliquer un coup isolé — repartir de l'état officiel complet.
+      if (newMove && classifyIncomingPly(current.moves.length, newPly) === "gap") {
+        rejoinMatch();
+        return;
+      }
       const isNewMove = Boolean(newMove) && newPly > current.moves.length;
       if (isNewMove && newMove) {
         const moveId = state.moveId ?? `ply-${newPly}`;
@@ -510,8 +576,11 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           playerId: state.playerId,
           ply: newPly,
           animate: !isOwnMove || (isPendingMove ? pending.animate : state.ownMoveAnimationEnabled),
+          instant: isPendingMove ? pending.instant : undefined,
         });
-        playPieceMoveSound();
+        // Le coup propre joue son son à l'envoi (sans attendre le réseau) ;
+        // ici, seul le coup de l'adversaire est sonorisé à la réception.
+        if (!isOwnMove) playPieceMoveSound();
       }
       const nextMoves = isNewMove && newMove ? [...current.moves, newMove] : current.moves;
       const nextMatch: MatchState = {
@@ -525,6 +594,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       matchRef.current = nextMatch;
       setMatch(nextMatch);
       if (pending?.matchId === state.matchId && nextMoves.length >= pending.ply) {
+        clearPendingMoveTimeout();
         optimisticMoveRef.current = null;
         pendingMoveIdRef.current = null;
         setOptimisticMove(null);
@@ -612,6 +682,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       }
       const pending = optimisticMoveRef.current;
       if (pending?.matchId === finishedMatchId) {
+        clearPendingMoveTimeout();
         optimisticMoveRef.current = null;
         pendingMoveIdRef.current = null;
         setOptimisticMove(null);
@@ -797,6 +868,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     if (stateGameType === "CHESS" && lastChessMove) {
       return planChessMove({
         id,
+        instant: lastMoveMotion.instant === true,
         move: lastChessMove,
         renderPiece: renderChessGhost,
         toDisplay: (square) => {
@@ -811,6 +883,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       const n = draughtsPosition.board.length;
       return planDraughtsMove({
         id,
+        instant: lastMoveMotion.instant === true,
         move: ply0,
         before: draughtsBefore,
         after: draughtsPosition,
@@ -916,7 +989,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     !pendingAction;
 
   const sendMove = useCallback(
-    (move: OnlinePly) => {
+    (move: OnlinePly, options?: { instant?: boolean }) => {
       if (!match || !isYourTurn || !socketConnected) return;
       const moveId = newClientId();
       const animate = shouldAnimateMove({
@@ -930,6 +1003,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         ply: match.moves.length + 1,
         move,
         animate,
+        instant: options?.instant === true,
       };
       optimisticMoveRef.current = optimistic;
       pendingMoveIdRef.current = moveId;
@@ -940,11 +1014,37 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         playerId: match.playerId,
         ply: optimistic.ply,
         animate,
+        instant: optimistic.instant,
       });
       setPendingMove(true);
       setSelectedSquare(null);
       setError("");
-      socketRef.current?.emit("make_move", { matchId: match.matchId, move, moveId });
+      // Son immédiat : le retour visuel/sonore du coup propre ne dépend pas du réseau.
+      playPieceMoveSound();
+      if (pendingMoveTimeoutRef.current) clearTimeout(pendingMoveTimeoutRef.current);
+      pendingMoveTimeoutRef.current = setTimeout(() => {
+        pendingMoveTimeoutRef.current = null;
+        // Ni move_accepted, ni server_error, ni ack : le serveur n'a pas tranché.
+        // Annulation propre de l'anticipation + resynchronisation officielle.
+        if (pendingMoveIdRef.current !== moveId) return;
+        pendingMoveIdRef.current = null;
+        optimisticMoveRef.current = null;
+        setOptimisticMove(null);
+        setLastMoveMotion((current) => current?.moveId === moveId ? null : current);
+        setPendingMove(false);
+        setError("Validation du coup trop longue : resynchronisation en cours…");
+        socketRef.current?.emit("join_match", { matchId: match.matchId });
+      }, 10_000);
+      socketRef.current?.emit(
+        "make_move",
+        { matchId: match.matchId, move, moveId, expectedPly: optimistic.ply },
+        (result) => {
+          if (result?.ok && pendingMoveTimeoutRef.current) {
+            clearTimeout(pendingMoveTimeoutRef.current);
+            pendingMoveTimeoutRef.current = null;
+          }
+        },
+      );
     },
     [isYourTurn, match, socketConnected],
   );
@@ -1141,6 +1241,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           )
         ) {
           const piece = chessGame?.get(source);
+          // Glisser déposé : la pièce est déjà sous le doigt — pas de rejeu depuis l'origine.
           sendMove({
             kind: "CHESS",
             from: source,
@@ -1149,7 +1250,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
             (destination.endsWith("8") || destination.endsWith("1"))
               ? { promotion: "q" }
               : {}),
-          });
+          }, { instant: true });
         } else {
           selectChessSquare(source);
         }
@@ -1164,7 +1265,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
             coordinateKey(move.path[move.path.length - 1]!) ===
               coordinateKey(destination),
         );
-        if (legalMove) sendMove({ kind: "CHECKERS", ...legalMove });
+        if (legalMove) sendMove({ kind: "CHECKERS", ...legalMove }, { instant: true });
         else selectDraughtsSquare(source);
       }
     },
@@ -1717,21 +1818,17 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
 
         <div
           ref={setBoardFullscreenElement}
-          className={
-            boardFullscreen
-              ? "fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col items-center justify-center bg-surface px-2 pt-[calc(env(safe-area-inset-top)+3.5rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
-              : "board-fit relative"
-          }
+          className={boardFullscreen ? "board-fullscreen" : "board-fit relative"}
         >
           {boardFullscreen && (
             <button
               type="button"
               onClick={exitBoardFullscreen}
-              className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 inline-flex min-h-10 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 text-sm text-ink shadow-lg"
+              className="absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 text-sm text-ink shadow-lg"
               aria-label="Quitter le plein écran du plateau"
             >
               <Minimize2 className="size-4" />
-              Fermer
+              Quitter le plein écran
             </button>
           )}
           {boardFullscreen && lastChatAnnounce && (
@@ -1749,12 +1846,9 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           )}
           <div
             ref={boardZoneRef}
-            className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-1 sm:p-1.5 lg:p-2 rounded-xl border-[4px] border-black/40 shadow-[0_30px_80px_-24px_rgb(0_0_0/0.9)] sm:rounded-xl sm:border-[6px]"
+            className={`board-touch-zone relative grid aspect-square w-full overflow-hidden p-2 sm:p-3 lg:p-4 rounded-xl border-[4px] border-black/40 shadow-[0_30px_80px_-24px_rgb(0_0_0/0.9)] sm:rounded-xl sm:border-[6px] ${boardFullscreen ? "board-fullscreen-board" : ""}`}
             style={{
               gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
-              ...(boardFullscreen
-                ? { width: "min(calc(100vw - 1rem), calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 4.5rem))" }
-                : {}),
             }}
           >
             {match.gameType === "CHESS" && chessGame &&
@@ -1901,7 +1995,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
               <PieceMotionLayer
                 plan={motion.active.plan}
                 size={boardSize}
-                stepMs={animationMs(boardPrefs) * (isMobile ? 0.7 : 1)}
+                stepMs={animationMs(boardPrefs)}
                 style={boardPrefs.animation === "lift" ? "lift" : "slide"}
                 onDone={motion.finish}
               />

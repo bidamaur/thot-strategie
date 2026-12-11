@@ -54,9 +54,10 @@ export function useBoardPointerDrag(
       const currentDrag = dragRef.current;
       if (!currentDrag || currentDrag.pointerId !== event.pointerId) return;
 
-      const updatedDrag = { ...currentDrag, x: event.clientX, y: event.clientY };
-      dragRef.current = updatedDrag;
-      setDrag(updatedDrag);
+      // Pas de setDrag ici : la position x/y ne sert qu'au fantôme, qui se
+      // déplace lui-même en DOM. Un setState à chaque pointermove (~60-120 Hz)
+      // re-renderait tout l'écran de partie pendant le glisser (saccades mobiles).
+      dragRef.current = { ...currentDrag, x: event.clientX, y: event.clientY };
     }
 
     function handlePointerUp(event: globalThis.PointerEvent) {

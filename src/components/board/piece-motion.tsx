@@ -212,7 +212,7 @@ export function PieceMotionLayer({
   });
 
   return (
-    <div ref={rootRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-[6]">
+    <div ref={rootRef} aria-hidden="true" className="piece-motion-layer pointer-events-none absolute inset-0 z-[6]">
       {plan.captures.map((capture) => (
         <div key={capture.key} data-capture={capture.key} className="absolute flex items-center justify-center" style={box(capture.at)}>
           {capture.node}
@@ -223,9 +223,10 @@ export function PieceMotionLayer({
           <div key={mover.key} data-mover={mover.key} className="absolute will-change-transform" style={box(mover.path[0]!)}>
             <span
               data-shadow
-              className="absolute inset-[14%] top-[22%] rounded-full bg-black/60 opacity-0 blur-[3px]"
+              className="absolute inset-[14%] top-[22%] rounded-full bg-black/60 opacity-0"
+              style={{ transform: "translateZ(0)" }}
             />
-            <div data-body className="absolute inset-0 flex items-center justify-center will-change-transform">
+            <div data-body className="absolute inset-0 flex items-center justify-center">
               {mover.node}
             </div>
           </div>

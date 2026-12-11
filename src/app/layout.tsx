@@ -1,22 +1,31 @@
 import type { Metadata, Viewport } from "next";
 import { ReactNode } from "react";
-import { Manrope, Playfair_Display } from "next/font/google";
+import localFont from "next/font/local";
 import { AppExperience } from "@/components/app/app-experience";
 import { CheckoutHost } from "@/components/monetization/checkout-host";
 import { BoardPrefsBoot } from "@/components/board/board-prefs-boot";
 import { BOARD_PREFS_BOOT_SCRIPT } from "@/lib/board-prefs";
+import { THEME_BOOT_SCRIPT } from "@/lib/client/theme";
 import { ActiveMatchBanner } from "@/components/match/active-match-banner";
 import { SiteNav } from "@/components/layout/site-nav";
 import "./globals.css";
 
-const manrope = Manrope({
+// Polices auto-hébergées (variables latines, sources Google Fonts sous licence OFL) :
+// le build ne dépend plus d'un accès réseau à fonts.googleapis.com.
+const manrope = localFont({
+  src: "../fonts/manrope-latin.woff2",
   variable: "--font-manrope",
-  subsets: ["latin"],
+  weight: "200 800",
+  style: "normal",
+  display: "swap",
 });
 
-const playfair = Playfair_Display({
+const playfair = localFont({
+  src: "../fonts/playfair-latin.woff2",
   variable: "--font-playfair",
-  subsets: ["latin"],
+  weight: "400 900",
+  style: "normal",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -58,6 +67,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: BOARD_PREFS_BOOT_SCRIPT }} />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

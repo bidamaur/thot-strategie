@@ -87,8 +87,22 @@ export async function forfeitActiveGames(userId: string): Promise<{ ended: numbe
     // Hors du serveur de jeu (processus séparé) : on ne touche pas aux parties en mémoire.
     throw new GameExitError("Le serveur de jeu est indisponible. Réessayez dans un instant.", 503);
   }
-  const { ended, remaining } = await hook(userId);
-  if (remaining > 0) {
+  let ended: number;
+  try {
+    ({ ended } = await hook(userId));
+  } catch (error) {
+    // Tolérance : si le serveur de jeu a échoué APRÈS avoir terminé les
+    // parties (double clôture, règlement déjà enregistré…), la sortie est
+    // effective — on vérifie l'état réel en base plutôt que de renvoyer 500.
+    const remaining = await prisma.match.count({ where: activeWhere(userId) }).catch(() => -1);
+    console.error("Sortie de partie : erreur du serveur de jeu lors de l’abandon :", error);
+    if (remaining > 0) {
+      throw new GameExitError("Une partie n’a pas pu être arrêtée. Réessayez dans un instant.", 409);
+    }
+    return { ended: 0 };
+  }
+  const remainingNow = await prisma.match.count({ where: activeWhere(userId) });
+  if (remainingNow > 0) {
     throw new GameExitError("Une partie n’a pas pu être arrêtée. Réessayez dans un instant.", 409);
   }
   return { ended };

@@ -1,4 +1,7 @@
 import type { AutoDrawRule, DrawRules } from "../lib/engine/draw-rules";
+import type { MoveRejectCode } from "../server/move-protocol";
+
+export type { MoveRejectCode };
 export type GameType = "CHESS" | "CHECKERS";
 
 export type MatchmakingStrategy = "RANDOM" | "TARGETED";
@@ -38,7 +41,10 @@ export interface ClientToServerEvents {
   leave_queue: () => void;
   cut_match: (payload: { matchId: string }) => void;
   join_match: (payload: { matchId: string }) => void;
-  make_move: (payload: { matchId: string; move: unknown; moveId?: string }) => void;
+  make_move: (
+    payload: { matchId: string; move: unknown; moveId?: string; expectedPly?: number },
+    ack?: (result: MoveAck) => void,
+  ) => void;
   offer_draw: (payload: { matchId: string }) => void;
   respond_draw_offer: (payload: { matchId: string; accept: boolean }) => void;
   resign_match: (payload: { matchId: string }) => void;
@@ -201,7 +207,7 @@ export interface ServerToClientEvents {
   }) => void;
   player_reconnected: (payload: { playerId: string }) => void;
   player_reconnect_expired: (payload: { playerId: string }) => void;
-  server_error: (payload: { message: string; moveId?: string }) => void;
+  server_error: (payload: { message: string; moveId?: string; code?: MoveRejectCode; ply?: number }) => void;
   /** Quota quotidien de l'offre gratuite atteint (au lancement d'une partie uniquement). */
   quota_reached: (payload: { limit: number; used: number; remaining: number | null; resetsAt: string }) => void;
   chat_message: (payload: ChatMessagePayload) => void;
@@ -260,6 +266,14 @@ export interface QueuedGame {
 export interface GameMovePayload {
   matchId: string;
   move: unknown;
+}
+
+/** Accusé de réception Socket.IO d'un coup (en plus de `move_accepted` / `server_error`). */
+export interface MoveAck {
+  ok: boolean;
+  /** Ply validé par le serveur (ou ply courant en cas de rejet). */
+  ply?: number;
+  code?: MoveRejectCode;
 }
 
 /** Message de chat confirmé par le serveur : `id` est unique et attribué par le serveur. */

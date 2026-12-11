@@ -509,21 +509,17 @@ export function LocalDraughtsGame({
               </div>
 
               <div
-                className={
-                  boardFullscreen
-                    ? "fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col items-center justify-center bg-canvas px-2 pt-[calc(env(safe-area-inset-top)+3.5rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
-                    : "relative"
-                }
+                className={boardFullscreen ? "board-fullscreen" : "relative"}
               >
                 {boardFullscreen && (
                   <button
                     type="button"
                     onClick={exitBoardFullscreen}
-                    className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white shadow-lg"
+                    className="absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-sm text-white shadow-lg"
                     aria-label="Quitter le plein écran du plateau"
                   >
                     <Minimize2 className="size-4" />
-                    Fermer
+                    Quitter le plein écran
                   </button>
                 )}
                 <div
@@ -531,7 +527,7 @@ export function LocalDraughtsGame({
                     boardZoneRef(el);
                     setBoardFullscreenElement(el);
                   }}
-                  className="board-touch-zone relative grid touch-none select-none overflow-hidden aspect-square w-full max-w-full p-2 sm:p-3 lg:p-4 rounded-xl border-[3px] border-black/30 shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:border-[6px]"
+                  className={`board-touch-zone relative grid touch-none select-none overflow-hidden aspect-square w-full max-w-full p-2 sm:p-3 lg:p-4 rounded-xl border-[3px] border-black/30 shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:border-[6px] ${boardFullscreen ? "board-fullscreen-board" : ""}`}
                   style={{
                     gridTemplateColumns: `repeat(${boardSize}, minmax(0, 1fr))`,
                   }}

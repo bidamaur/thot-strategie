@@ -26,6 +26,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { openDonation } from "@/lib/client/premium-gate";
 import { NotificationBell } from "./notification-bell";
+import { ThemeToggle } from "./theme-toggle";
 
 interface NavUser {
   username: string;
@@ -136,6 +137,7 @@ export function SiteNav() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            {!inGameRoom && <ThemeToggle />}
             {!inGameRoom && (
               <button
                 type="button"

@@ -75,7 +75,7 @@ export function EngagementPanel() {
 
   if (!data) {
     return (
-      <div className="flex items-center gap-2 py-6 text-xs text-white/40">
+      <div className="flex items-center gap-2 py-6 text-xs text-ink-muted">
         <LoaderCircle size={14} className="animate-spin" /> Chargement de vos objectifs…
       </div>
     );

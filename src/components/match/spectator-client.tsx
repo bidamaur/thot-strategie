@@ -199,7 +199,7 @@ export function SpectatorClient({ matchId }: { matchId: string }) {
             <div
               role="img"
               aria-label={`Plateau en lecture seule : ${match.whiteUsername} contre ${match.blackUsername}`}
-              className="mx-auto grid aspect-square w-full overflow-hidden rounded-lg border-4 border-board-frame shadow-xl board-touch-zone"
+              className="board-fit mx-auto grid aspect-square w-full overflow-hidden rounded-lg border-4 border-board-frame shadow-xl board-touch-zone p-1 sm:p-2 lg:p-3"
               style={{
                 gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
               }}
@@ -238,7 +238,7 @@ export function SpectatorClient({ matchId }: { matchId: string }) {
                         className={`board-square flex aspect-square items-center justify-center ${playable ? "bg-board-dark" : "bg-board-light"}`}
                       >
                         {piece && (
-                          <span className={`relative z-[2] w-full h-full flex items-center justify-center overflow-hidden size-[90%] rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)] ${piece.color === "w" ? "border-[#ffffff] bg-[#ffffff] text-black" : "border-[#000000] bg-[#000000] text-white"}`}>
+                          <span className={`relative z-[2] flex items-center justify-center overflow-hidden size-[92%] rounded-full border-3 shadow-[0_4px_12px_rgb(0_0_0/0.55)] ${piece.color === "w" ? "border-[#d4d0c4]/80 bg-gradient-to-b from-[#ffffff] via-[#f0ece0] to-[#e8dcc8] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.15),inset_2px_-2px_8px_rgb(255_255_255/0.6)]" : "border-[#1a1a1a]/80 bg-gradient-to-b from-[#3a3a3a] via-[#1a1a1a] to-[#000000] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.6),inset_2px_-2px_8px_rgb(255_255_255/0.15)]"}`}>
                             {piece.king && <Crown className="size-1/2" />}
                           </span>
                         )}

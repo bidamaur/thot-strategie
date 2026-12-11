@@ -16,23 +16,25 @@ export function playPieceMoveSound(): void {
         console.error("Impossible d’activer le son du jeu :", error);
       });
     }
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = "triangle";
-    oscillator.frequency.setValueAtTime(190, context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(
-      85,
-      context.currentTime + 0.065,
-    );
-    gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.16, context.currentTime + 0.008);
-    gain.gain.exponentialRampToValueAtTime(
-      0.0001,
-      context.currentTime + 0.09,
-    );
+
+    // Bruit de glissement : sweep rapide vers le bas + micro-bruit de frottement
+    const now = context.currentTime;
+
+    // Oscillateur principal : sweep descendant pour l'effet "glissé"
+    const osc = context.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.12);
+
+    const oscGain = context.createGain();
+    oscGain.gain.setValueAtTime(0.0001, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+    // Bruit de frottement : bruit blanc court filtré, décroissance rapide
     const noiseBuffer = context.createBuffer(
       1,
-      Math.ceil(context.sampleRate * 0.035),
+      Math.ceil(context.sampleRate * 0.08),
       context.sampleRate,
     );
     const noiseSamples = noiseBuffer.getChannelData(0);
@@ -40,24 +42,25 @@ export function playPieceMoveSound(): void {
       noiseSamples[index] = Math.random() * 2 - 1;
     }
     const noise = context.createBufferSource();
-    const noiseFilter = context.createBiquadFilter();
-    const noiseGain = context.createGain();
     noise.buffer = noiseBuffer;
-    noiseFilter.type = "lowpass";
-    noiseFilter.frequency.value = 1400;
-    noiseGain.gain.setValueAtTime(0.08, context.currentTime);
-    noiseGain.gain.exponentialRampToValueAtTime(
-      0.0001,
-      context.currentTime + 0.035,
-    );
+    const noiseFilter = context.createBiquadFilter();
+    noiseFilter.type = "bandpass";
+    noiseFilter.frequency.value = 1800;
+    noiseFilter.Q.value = 2;
+    const noiseGain = context.createGain();
+    noiseGain.gain.setValueAtTime(0.04, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+
+    osc.connect(oscGain);
+    oscGain.connect(context.destination);
     noise.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
     noiseGain.connect(context.destination);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + 0.09);
-    noise.start();
+
+    osc.start(now);
+    osc.stop(now + 0.15);
+    noise.start(now);
+    noise.stop(now + 0.1);
   } catch (error) {
     console.error("Impossible de jouer le son du coup :", error);
   }

@@ -58,6 +58,81 @@
   color-scheme: dark;
 }
 
+/*
+ * Thème clair — mêmes variables, valeurs adaptées (fond ivoire cassé, cartes
+ * blanches, encres bleu nuit, accents assombris pour le contraste).
+ * Le plateau conserve ses teintes bois dans les deux thèmes.
+ * Les surcharges --color-* inversent les utilitaires codés en dur hérités
+ * (text-white/*, bg-black/*, emerald-200…) pour rester lisibles en clair.
+ */
+:root[data-theme="light"] {
+  --canvas: #F6F1E7;
+  --canvas-raised: #FFFDF8;
+  --surface: #FFFFFF;
+  --surface-2: #FBF8F1;
+  --surface-3: #F0E9DA;
+  --surface-4: #E6DCC4;
+
+  --line: rgb(22 35 58 / 0.10);
+  --line-strong: rgb(22 35 58 / 0.18);
+  --line-accent: rgb(8 127 101 / 0.40);
+
+  --ink: #16233A;
+  --ink-soft: #2F3D57;
+  --ink-muted: #5B6B84;
+  --ink-faint: #6B7A92;
+
+  --accent: #087F65;
+  --accent-strong: #067A5C;
+  --accent-ink: #FFFDF8;
+  --accent-glow: rgb(8 127 101 / 0.10);
+
+  --gold: #85611A;
+  --danger: #B2383E;
+  --info: #3E6B8C;
+  --money: #85611A;
+  --success: #087F65;
+
+  --focus: #85611A;
+  color-scheme: light;
+  scrollbar-color: #C9BFA5 transparent;
+
+  /* Ombres douces sur fond clair */
+  --shadow-soft: 0 1px 2px rgb(22 35 58 / 0.06), 0 6px 16px -6px rgb(22 35 58 / 0.12);
+  --shadow-deep: 0 2px 6px rgb(22 35 58 / 0.08), 0 16px 32px -12px rgb(22 35 58 / 0.18);
+  --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.6);
+
+  /* Inversion des palettes utilitaires codées en dur */
+  --color-white: #16233A;
+  --color-black: #FFFDF8;
+  --color-emerald-100: #0B6B54;
+  --color-emerald-200: #09704F;
+  --color-emerald-300: #08795A;
+  --color-emerald-400: #087F65;
+  --color-amber-100: #85611A;
+  --color-amber-200: #8F6B1D;
+  --color-amber-300: #93701E;
+  --color-amber-400: #A67C22;
+  --color-rose-200: #8F2B30;
+  --color-rose-300: #B2383E;
+  --color-rose-950: #FBE9E7;
+  --color-red-200: #8F2B30;
+  --color-red-300: #C0575E;
+  --color-red-950: #FBE9E7;
+  --color-sky-100: #0B5E86;
+  --color-sky-200: #0E6FA3;
+  --color-sky-300: #0E6FA3;
+  --color-zinc-100: #22314D;
+  --color-zinc-200: #2F3D57;
+  --color-zinc-300: #55677F;
+  --color-zinc-400: #5F718C;
+  --color-zinc-500: #6B7A92;
+  --color-zinc-600: #CBD4E0;
+  --color-zinc-700: #DEE5EE;
+  --color-zinc-800: #EDF1F6;
+  --color-zinc-900: #FFFFFF;
+}
+
 @theme inline {
   --color-background: var(--canvas);
   --color-foreground: var(--ink);
@@ -176,6 +251,16 @@ body {
   font-size: 0.9375rem;
   line-height: 1.55;
   letter-spacing: -0.01em;
+}
+
+/* Bascule de thème douce (le script de boot applique l'attribut avant le 1er rendu) */
+@media (prefers-reduced-motion: no-preference) {
+  body {
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+  .card, .card-muted {
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+  }
 }
 
 ::selection {
@@ -321,15 +406,56 @@ body {
   }
 }
 
-/* Plateau : ne jamais dépasser la hauteur visible */
+/* Plateau : ne jamais dépasser la hauteur visible (vh → svh → dvh en cascade
+   pour les navigateurs qui ne connaissent pas les unités dynamiques) */
 .board-fit {
+  width: min(100%, calc(100vh - 17rem));
+  width: min(100%, calc(100svh - 17rem));
   width: min(100%, calc(100dvh - 17rem));
   min-width: min(100%, 18rem);
 }
 @media (min-width: 1024px) {
   .board-fit {
+    width: min(100%, calc(100vh - 11.5rem));
+    width: min(100%, calc(100svh - 11.5rem));
     width: min(100%, calc(100dvh - 11.5rem));
   }
+}
+/* Écrans courts (téléphone en paysage) : réserve réduite, sinon plateau minuscule */
+@media (max-height: 480px) {
+  .board-fit {
+    width: min(100%, calc(100vh - 9rem));
+    width: min(100%, calc(100svh - 9rem));
+    width: min(100%, calc(100dvh - 9rem));
+    min-width: min(100%, 9rem);
+  }
+}
+
+/*
+ * Plateau plein écran : le plateau est plafonné par la hauteur visible
+ * (svh = viewport le plus petit, barres du navigateur comprises) afin que
+ * la rangée du bas et le padding bas soient TOUJOURS visibles, en portrait
+ * comme en paysage, sur les petits téléphones (ex. iPhone 8 : 667×375).
+ */
+.board-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 100vw;
+  height: 100vh;
+  height: 100svh;
+  height: 100dvh;
+  padding: calc(env(safe-area-inset-top, 0px) + 3.5rem) 0.5rem calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  background: var(--canvas);
+}
+.board-fullscreen-board {
+  width: min(calc(100vw - 1rem), calc(100svh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 4.75rem));
+  width: min(calc(100vw - 1rem), calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 4.75rem));
 }
 
 body:has([data-game-room]) {
@@ -415,17 +541,11 @@ html[data-board-coords="off"] .board-coord { display: none; }
   box-sizing: border-box;
 }
 
-/* Pièce dans sa case — contenue strictement à l'intérieur */
-.board-square > span {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
+/* Pièce dans sa case : le centrage est porté par les classes des wrappers
+   (w-full h-full flex items-center justify-center, ou absolute inset-0 en local).
+   NE PAS cibler « .board-square > span » ici : les spans de coordonnées et le
+   point de coup légal sont aussi des enfants directs — ils deviendraient des
+   items flex à 100 % et écraseraient la pièce sur la moitié de la case. */
 
 /* Pièces — pas de débordement hors de la case */
 .piece-base {
@@ -433,13 +553,12 @@ html[data-board-coords="off"] .board-coord { display: none; }
   box-sizing: border-box;
 }
 
-/* Empêche toute débordement de pièce sur mobile */
+/* Empêche toute débordement de pièce sur mobile (sans écraser la taille
+   déclarée par le composant : largeur/hauteur inline ou attributs SVG) */
 .board-square svg,
 .board-square span[role="img"] {
   max-width: 100%;
   max-height: 100%;
-  width: auto;
-  height: auto;
 }
 .board-square.is-selected::after {
   content: "";
@@ -498,16 +617,46 @@ html[data-board-coords="off"] .board-coord { display: none; }
   background: rgb(198 75 80 / 0.35) !important;
 }
 
-/* Survol d'une case — variation légère de luminosité */
-.board-square:hover {
-  filter: brightness(1.08);
+/* Survol d'une case — variation légère de luminosité (appareils avec survol uniquement) */
+@media (hover: hover) and (min-width: 1024px) {
+  .board-square:hover {
+    filter: brightness(1.08);
+  }
 }
 
 /* Pièce sélectionnée — légère élévation */
 .piece-selected {
   transform: translateY(-4px) scale(1.03) !important;
-  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.5)) !important;
   z-index: 10 !important;
+}
+
+/* Sur mobile, on désactive les filtres coûteux (drop-shadow) pour la fluidité */
+@media (max-width: 1023px) {
+  .piece-selected {
+    filter: none !important;
+  }
+  /* Désactive drop-shadow sur les pièces du plateau (très coûteux sur GPU mobile) */
+  .board-square svg {
+    filter: none !important;
+  }
+  .board-square span[role="img"] {
+    filter: none !important;
+  }
+  /* Fantôme de glisser : déplacé à chaque pixel, aucun filtre ne doit être repeint */
+  .drag-ghost {
+    filter: none !important;
+  }
+  .drag-ghost svg,
+  .drag-ghost span[role="img"] {
+    filter: none !important;
+  }
+}
+
+/* Pièces animées (calque de mouvement) : le drop-shadow serait repeint à chaque
+   image de l'animation — le SVG/atlas a déjà son ombre de contact intégrée. */
+.piece-motion-layer svg,
+.piece-motion-layer span[role="img"] {
+  filter: none !important;
 }
 
 /* Animation de promotion */

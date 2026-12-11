@@ -37,9 +37,25 @@ async function ensureDatabase(): Promise<void> {
   // Sépare les points classiques par type de jeu (échecs vs dames).
   await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "pointsFreeChess" FLOAT DEFAULT 0`);
   await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "pointsFreeCheckers" FLOAT DEFAULT 0`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD COLUMN IF NOT EXISTS "gameType" VARCHAR(10) DEFAULT 'CHECKERS'`);
-  // Mise à jour de la contrainte unique sur OpponentScore pour séparer les scores par type de jeu.
+
+  // OpponentScore : score cumulé séparé par type de jeu (échecs vs dames).
+  // Migration idempotente et non destructive : on ne recrée la colonne que si
+  // elle est absente ou d'un mauvais type (varchar hérité), jamais à chaque boot.
+  const gameTypeColumn = await prisma.$queryRawUnsafe<{ udt_name: string | null }[]>(
+    `SELECT udt_name FROM information_schema.columns WHERE table_name = 'OpponentScore' AND column_name = 'gameType'`,
+  );
+  if (gameTypeColumn.length === 0) {
+    await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD COLUMN "gameType" "GameType" NOT NULL DEFAULT 'CHECKERS'`);
+  } else if (gameTypeColumn[0]?.udt_name !== "GameType") {
+    await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" DROP CONSTRAINT IF EXISTS "OpponentScore_playerAId_playerBId_gameType_key"`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" DROP COLUMN "gameType"`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD COLUMN "gameType" "GameType" NOT NULL DEFAULT 'CHECKERS'`);
+  }
+  // Ancienne unicité (playerAId, playerBId) sans gameType : elle peut exister
+  // comme contrainte OU comme index unique orphelin — les deux sont supprimés
+  // (un DROP CONSTRAINT seul ne supprime pas un index autonome).
   await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" DROP CONSTRAINT IF EXISTS "OpponentScore_playerAId_playerBId_key"`);
+  await prisma.$executeRawUnsafe(`DROP INDEX IF EXISTS "OpponentScore_playerAId_playerBId_key"`);
   const constraintExists = await prisma.$queryRawUnsafe<{ count: number }[]>(
     `SELECT COUNT(*)::int AS count FROM pg_constraint WHERE conname = 'OpponentScore_playerAId_playerBId_gameType_key'`,
   );

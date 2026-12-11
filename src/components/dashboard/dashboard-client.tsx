@@ -6,13 +6,14 @@ import { AdSlot } from "@/components/ads/ad-slot";
 import { EngagementPanel } from "@/components/dashboard/engagement-panel";
 import { LiveMatches } from "@/components/match/live-matches";
 import {
-  ArrowDownRight,
   ArrowRight,
   Bot,
+  Coins,
   Crown,
-  Gamepad2,
+  Flame,
   LoaderCircle,
-  RefreshCw,
+  Medal,
+  Sparkles,
   Swords,
   Trophy,
   UserRound,
@@ -24,7 +25,7 @@ import {
   DRAUGHTS_VARIANTS,
   type DraughtsVariant,
 } from "@/lib/engine/game-settings";
-import { getMedalEmoji, getMedalLabel } from "@/lib/medals";
+import { getMedal, MEDAL_TIERS } from "@/lib/medals";
 
 interface UserProfile {
   id: string;
@@ -34,8 +35,12 @@ interface UserProfile {
   age?: number | null;
   isAdmin: boolean;
   isPremium: boolean;
+  premiumLevel?: number;
+  premiumExpiresAt?: string | null;
   pointsFree: number;
   walletReal: string;
+  walletLocked?: string;
+  moneyVerified?: boolean;
   elo: number;
   draughtsVariant: DraughtsVariant;
   country: string | null;
@@ -55,6 +60,26 @@ function formatCfa(value: string): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(Number(value))} FCFA`;
+}
+
+/** Progression vers la prochaine médaille, à partir des seuils réels (medals.ts). */
+function medalProgress(points: number) {
+  const current = getMedal(points);
+  const next = MEDAL_TIERS.find((tier) => tier.min > points) ?? null;
+  if (!next) {
+    return { current, next: null, percent: 100, remaining: 0 };
+  }
+  const floor = current?.min ?? 0;
+  const span = Math.max(1, next.min - floor);
+  const percent = Math.min(100, Math.max(0, Math.round(((points - floor) / span) * 100)));
+  return { current, next, percent, remaining: next.min - points };
+}
+
+function formatExpiry(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 }
 
 export function DashboardClient() {
@@ -380,603 +405,586 @@ export function DashboardClient() {
       setSavingPreference(false);
     }
   }
+  const medal = profile ? getMedal(profile.pointsFree) : null;
+  const progress = profile ? medalProgress(profile.pointsFree) : null;
+  const premiumExpiry = formatExpiry(profile?.premiumExpiresAt);
+  const inputCls =
+    "mt-2 w-full rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-ink outline-none transition placeholder:text-ink-faint focus:border-accent focus:ring-2 focus:ring-accent/15";
+  const labelCls = "mb-2 mt-5 block text-xs font-medium text-ink-muted";
+
+  const playCards = [
+    {
+      href: "/match/ia",
+      icon: Bot,
+      title: "Contre l’IA",
+      text: "Entraînez-vous à votre rythme, sans pression.",
+      iconCls: "bg-accent/10 text-accent",
+    },
+    {
+      href: "/tournois",
+      icon: Trophy,
+      title: "Tournois",
+      text: "Compétitions ouvertes à tous les niveaux.",
+      iconCls: "bg-gold/15 text-gold",
+    },
+    {
+      href: "/tournois",
+      icon: Flame,
+      title: "Survival",
+      text: "Prolongez votre série le plus longtemps possible.",
+      iconCls: "bg-danger/10 text-danger",
+    },
+  ];
 
   return (
     <main className="relative flex-1 overflow-hidden text-ink">
-      <div className="pointer-events-none absolute -left-40 top-[-18rem] h-[38rem] w-[38rem] rounded-full bg-emerald-500/10 blur-[130px]" />
-      <div className="pointer-events-none absolute -right-40 top-80 h-[30rem] w-[30rem] rounded-full bg-amber-400/5 blur-[120px]" />
+      <div className="pointer-events-none absolute -left-40 top-[-18rem] h-[38rem] w-[38rem] rounded-full bg-accent/10 blur-[130px]" />
+      <div className="pointer-events-none absolute -right-40 top-80 h-[30rem] w-[30rem] rounded-full bg-gold/10 blur-[120px]" />
 
       <div className="relative mx-auto flex w-full max-w-7xl flex-col px-4 pb-12 sm:px-8">
-        
-
-        <section className="grid flex-1 items-center gap-12 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:py-16">
-          <div className="max-w-2xl">
-            <p className="mb-5 flex items-center gap-2 text-xs font-semibold tracking-[0.25em] text-emerald-300">
-              <span className="h-px w-8 bg-emerald-300/70" />
-              DAMES · ÉCHECS · STRATÉGIE
+        {/* ── Question immédiate : que voulez-vous faire ? JOUER. ── */}
+        <section className="pb-8 pt-10 sm:pt-14">
+          <p className="eyebrow flex items-center gap-3">
+            <span className="h-px w-8 bg-accent" aria-hidden />
+            Dames · Échecs · Stratégie
+          </p>
+          <h1 className="mt-4 text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl">
+            Que voulez-vous{" "}
+            <span className="font-display font-normal italic text-accent">faire&nbsp;?</span>
+          </h1>
+          <p className="mt-4 max-w-xl text-base leading-7 text-ink-muted">
+            {profile
+              ? `Bon retour, ${profile.username} — votre prochaine partie commence ici.`
+              : "Jouez gratuitement aux dames et aux échecs contre de vrais adversaires, entraînez-vous contre l’IA, participez à des tournois et rejoignez des clubs."}
+          </p>
+          {loading && (
+            <p className="mt-4 flex items-center gap-3 text-sm text-ink-muted" role="status">
+              <LoaderCircle className="animate-spin" size={18} />
+              Chargement de votre espace…
             </p>
-            <h1 className="text-5xl font-semibold leading-[1.06] tracking-tight sm:text-6xl">
-              Chaque coup
-              <br />
-              <span className="font-serif font-normal italic text-emerald-200">
-                compte.
+          )}
+        </section>
+
+        {/* ── A. JOUER : la partie en ligne en vedette, puis les autres modes ── */}
+        <section aria-label="Jouer" className="space-y-3">
+          <Link
+            href="/match/en-ligne"
+            className="group relative block overflow-hidden rounded-3xl border border-line-accent bg-gradient-to-br from-accent/15 via-surface to-surface p-6 shadow-soft transition hover:border-accent/60 hover:shadow-deep sm:p-8"
+          >
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold tracking-wider text-accent-ink">
+              <span className="size-1.5 animate-pulse rounded-full bg-accent-ink" aria-hidden />
+              EN LIGNE
+            </span>
+            <span className="mt-4 flex flex-wrap items-end justify-between gap-4">
+              <span className="max-w-xl">
+                <span className="block text-2xl font-semibold sm:text-3xl">Partie en ligne</span>
+                <span className="mt-2 block text-sm leading-6 text-ink-muted sm:text-base">
+                  Affrontez un joueur réel, aux échecs ou aux dames. Classée, amicale ou rémunérée — à vous de choisir.
+                </span>
               </span>
-            </h1>
-            <p className="mt-6 max-w-lg text-base leading-7 text-white/55">
-              {profile
-                ? "Retrouvez votre espace de jeu, suivez votre classement et préparez votre prochaine partie."
-                : "Jouez gratuitement aux dames et aux échecs contre de vrais adversaires, participez à des tournois et rejoignez des clubs. Une adresse e-mail valide est demandée à l'inscription."}
-            </p>
+              <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition group-hover:bg-accent-strong">
+                Jouer maintenant
+                <ArrowRight size={17} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </span>
+            </span>
+            <Swords
+              className="pointer-events-none absolute -bottom-6 -right-4 size-36 text-accent/10 transition-transform duration-300 group-hover:scale-105 sm:size-44"
+              aria-hidden
+            />
+          </Link>
 
-            {loading ? (
-              <div className="mt-10 flex items-center gap-3 text-sm text-white/55">
-                <LoaderCircle className="animate-spin" size={18} />
-                Chargement de votre espace...
-              </div>
-            ) : profile ? (
-              <section className="mt-10 max-w-xl rounded-3xl border border-white/10 bg-white/[0.045] p-6 shadow-2xl shadow-black/20 backdrop-blur sm:p-8">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <span className="flex size-14 items-center justify-center rounded-2xl bg-emerald-300/10 text-emerald-200">
-                      {avatar ? (
-                        avatar.startsWith("http") || avatar.startsWith("/")
-                          ? (
-                            <img
-                              src={avatar}
-                              alt="Avatar"
-                              className="size-full rounded-full object-cover"
-                            />
-                          )
-                          : (
-                            <span className="text-2xl">{avatar}</span>
-                          )
-                      ) : (
-                        <UserRound size={25} />
-                      )}
-                    </span>
-                    <div>
-                      <p className="text-xs tracking-[0.2em] text-white/40">
-                        VOTRE PROFIL
-                      </p>
-                      <h2 className="mt-1 text-2xl font-semibold flex items-center gap-2">
-                        {profile.username}
-                        {getMedalEmoji(profile.pointsFree)}
-                      </h2>
-                      <p className="mt-0.5 text-xs text-white/50">
-                        {getMedalLabel(profile.pointsFree) || "Aucun rang"}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="flex items-center gap-1.5 rounded-full border border-amber-200/15 bg-amber-200/[0.07] px-3 py-1.5 text-xs text-amber-100/80">
-                    <Crown size={13} />
-                    {profile.elo} ELO
-                  </span>
-                </div>
-
-                <div className="mt-7 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-white/[0.07] bg-black/20 p-4">
-                    <div className="flex items-center gap-2 text-xs text-white/45">
-                      <span className="text-emerald-300">
-                        {getMedalEmoji(profile.pointsFree)}
-                      </span>
-                      Points classiques
-                    </div>
-                    <p className="mt-3 text-2xl font-semibold tabular-nums">
-                      {formatPoints(profile.pointsFree)}
-                    </p>
-                    <p className="mt-1 text-xs text-white/35">
-                      {getMedalLabel(profile.pointsFree) || "Aucun rang"} ·
-                      Sans valeur monétaire
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-white/[0.07] bg-black/20 p-4">
-                    <div className="flex items-center gap-2 text-xs text-white/45">
-                      <Wallet size={15} className="text-amber-200" />
-                      Points argent
-                    </div>
-                    <p className="mt-3 text-2xl font-semibold tabular-nums">
-                      {formatCfa(profile.walletReal)}
-                    </p>
-                    <p className="mt-1 text-xs text-white/35">
-                      Utilisés uniquement si vous choisissez une partie rémunérée ·{" "}
-                      <Link href="/portefeuille" className="underline hover:text-white/60">détails</Link>
-                    </p>
-                  </div>
-                </div>
-
-                <details
-                  open={editOpen}
-                  onToggle={(event) => setEditOpen(event.currentTarget.open)}
-                  className="group mt-6 border-t border-white/[0.08] pt-4"
-                >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 py-2 text-sm text-white/60 hover:text-white/80">
-                    <span>Modifier mon profil, mon avatar et mes préférences</span>
-                    <ArrowRight size={15} className="transition group-open:rotate-90" />
-                  </summary>
-                <form
-                  onSubmit={handleSaveProfile}
-                  className="mt-3 grid gap-3 sm:grid-cols-2"
-                >
-                  <label className="text-xs font-medium text-white/55 sm:col-span-2">
-                    Pseudo
-                    <input
-                      required
-                      minLength={3}
-                      maxLength={24}
-                      pattern="[A-Za-z0-9_]{3,24}"
-                      value={username}
-                      onChange={(event) => setUsername(event.target.value)}
-                      className="mt-2 w-full rounded-xl border border-white/10 bg-surface-2 px-4 py-3 text-sm text-white outline-none focus:border-emerald-300/60"
-                    />
-                  </label>
-                  <div className="space-y-2 text-xs font-medium text-white/55 sm:col-span-2">
-                    <label htmlFor="profile-country">Pays de résidence</label>
-                    <CountrySelect id="profile-country" value={country} onChange={setCountry} />
-                    <CountryPaymentNotice />
-                  </div>
-                  {([
-                    ["city", "Ville", city, setCity],
-                    ["neighborhood", "Quartier", neighborhood, setNeighborhood],
-                  ] as const).map(([id, label, value, setValue]) => (
-                    <label key={id} htmlFor={`profile-${id}`} className="text-xs font-medium text-white/55">
-                      {label}
-                      <input
-                        id={`profile-${id}`}
-                        maxLength={80}
-                        value={value}
-                        onChange={(event) => setValue(event.target.value)}
-                        className="mt-2 w-full rounded-xl border border-white/10 bg-surface-2 px-4 py-3 text-sm text-white outline-none focus:border-emerald-300/60"
-                      />
-                    </label>
-                  ))}
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200/20 px-4 py-3 text-sm font-medium text-emerald-100 transition hover:bg-emerald-200/[0.06] disabled:opacity-50 sm:col-span-2"
-                  >
-                    {savingProfile && <LoaderCircle className="animate-spin" size={16} />}
-                    {savingProfile ? "Enregistrement…" : "Enregistrer mon profil"}
-                  </button>
-                </form>
-
-                <div className="mt-5 border border-white/[0.08] rounded-2xl p-4 bg-white/[0.02]">
-                  <h3 className="mb-3 text-xs font-medium text-white/70 uppercase tracking-wider">
-                    Avatar
-                  </h3>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    <div className="flex items-center gap-3">
-                      <label className="text-xs font-medium text-white/55">
-                        Emoji
-                      </label>
-                      <div className="flex gap-1 flex-wrap">
-                        {["😀", "😎", "🤖", "👑", "🔥", "💎", "🎯", "🐎", "⚔️", "🛡️"].map(
-                          (emoji) => (
-                            <button
-                              key={emoji}
-                              type="button"
-                              onClick={() => {
-                                setAvatar(emoji);
-                                setSelectedEmoji(emoji);
-                              }}
-                              className={`text-xs p-1 rounded-full transition ${
-                                selectedEmoji === emoji
-                                  ? "ring-2 ring-emerald-400 bg-white/10"
-                                  : "hover:bg-white/5"
-                              }`}
-                            >
-                              {emoji}
-                            </button>
-                          ),
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 w-full">
-                      <label className="text-xs font-medium text-white/55">
-                        Image
-                      </label>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        onChange={handleUploadAvatar}
-                        disabled={uploadingAvatar}
-                        className="w-full rounded-xl border border-white/10 bg-surface-2 px-4 py-3 text-sm text-white/60 outline-none focus:border-emerald-300/60 disabled:opacity-50"
-                      />
-                      {avatar && !avatar.startsWith("http") && !avatar.startsWith("/") && selectedEmoji === avatar ? null : null}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleSaveAvatar}
-                      disabled={savingProfile || !avatar}
-                      className="rounded-xl border border-emerald-200/20 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-200/[0.06] disabled:opacity-50"
-                    >
-                      {savingProfile ? (
-                        <LoaderCircle className="animate-spin" size={14} />
-                      ) : (
-                        "Enregistrer l'avatar"
-                      )}
-                    </button>
-                  </div>
-                  {uploadingAvatar && (
-                    <p className="mt-2 text-xs text-white/50">
-                      Upload de l&apos;image en cours…
-                    </p>
-                  )}
-                  {avatar && avatar.startsWith("/") && (
-                    <img
-                      src={avatar}
-                      alt="Avatar"
-                      className="mt-3 rounded-xl w-24 h-24 object-cover border border-white/10"
-                    />
-                  )}
-                </div>
-                  <div className="mt-5">
-                    <label
-                      htmlFor="profile-draughts-variant"
-                      className="mb-2 block text-xs font-medium text-white/55"
-                    >
-                      Variante de dames préférée pour jouer contre l&apos;IA
-                    </label>
-                  <select
-                    id="profile-draughts-variant"
-                    value={profile.draughtsVariant}
-                    disabled={savingPreference}
-                    onChange={(event) =>
-                      void handleDraughtsVariantChange(
-                        event.target.value as DraughtsVariant,
-                      )
-                    }
-                    className="w-full rounded-xl border border-white/10 bg-surface-2 px-4 py-3 text-sm text-white/80 outline-none focus:border-emerald-300/60 disabled:opacity-60"
-                  >
-                    {DRAUGHTS_VARIANTS.map((variant) => (
-                      <option key={variant.value} value={variant.value}>
-                        {variant.label}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-2 text-xs text-white/35">
-                    {savingPreference
-                      ? "Enregistrement..."
-                      : "Cette préférence est sauvegardée sur votre profil."}
-                  </p>
-                </div>
-                </details>
-
-                <Link href="/match/en-ligne" className="group mt-5 flex items-center justify-between border-t border-white/[0.08] pt-5">
-                  <span className="text-sm text-white/45 group-hover:text-white/70">
-                    Prêt pour votre prochaine partie ?
-                  </span>
-                  <span className="flex size-9 items-center justify-center rounded-full bg-emerald-300 text-accent-ink transition group-hover:translate-x-0.5">
-                    <ArrowRight size={17} />
-                  </span>
-                </Link>
-              </section>
-            ) : activationEmail ? (
-              <form
-                onSubmit={handleVerifyEmail}
-                className="mt-10 max-w-xl rounded-3xl border border-white/10 bg-white/[0.045] p-6 shadow-2xl shadow-black/20 backdrop-blur sm:p-8"
-              >
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <UserRound size={17} className="text-emerald-200" />
-                  Confirmer votre adresse e-mail
-                </div>
-                <p className="mt-2 text-sm leading-6 text-white/55">
-                  Un code à 6 chiffres a été envoyé à <strong>{activationEmail}</strong>. Il est valable 24 heures.
-                </p>
-                <label htmlFor="activation-code" className="mb-2 mt-6 block text-xs font-medium text-white/55">
-                  Code d&apos;activation
-                </label>
-                <input
-                  id="activation-code"
-                  name="activation-code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  required
-                  value={activationCode}
-                  onChange={(event) => setActivationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                  className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-center font-mono text-lg tracking-[0.35em] outline-none focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
-                />
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-300 px-5 py-3 text-sm font-semibold text-accent-ink transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {submitting ? <LoaderCircle className="animate-spin" size={17} /> : <ArrowRight size={17} />}
-                  Confirmer et accéder à la plateforme
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivationEmail("");
-                    setActivationCode("");
-                    setAuthMode("login");
-                    setAuthNotice("");
-                    setError("");
-                  }}
-                  className="mt-4 w-full text-center text-sm text-emerald-100/70 hover:text-emerald-100"
-                >
-                  Retour à la connexion
-                </button>
-              </form>
-            ) : (
-              <form
-                onSubmit={handleContinue}
-                className="mt-10 max-w-xl rounded-3xl border border-white/10 bg-white/[0.045] p-6 shadow-2xl shadow-black/20 backdrop-blur sm:p-8"
-              >
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <UserRound size={17} className="text-emerald-200" />
-                  {authMode === "login"
-                    ? "Se connecter"
-                    : "Créer un nouveau profil"}
-                </div>
-                <p className="mt-2 text-sm leading-6 text-white/45">
-                  {authMode === "login"
-                    ? "Connectez-vous avec votre adresse e-mail et votre mot de passe."
-                    : "Renseignez votre identité, une adresse e-mail valide et un mot de passe d’au moins 8 caractères."}
-                </p>
-                {authMode === "register" && (
-                  <>
-                    <label htmlFor="register-name" className="mb-2 mt-6 block text-xs font-medium text-white/55">
-                      Nom complet
-                    </label>
-                    <input
-                      id="register-name"
-                      name="name"
-                      autoComplete="name"
-                      required
-                      minLength={2}
-                      maxLength={120}
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                      className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
-                    />
-                  </>
-                )}
-                <label
-                  htmlFor={authMode === "login" ? "login-email" : "username"}
-                  className="mb-2 mt-6 block text-xs font-medium text-white/55"
-                >
-                  {authMode === "login" ? "Adresse e-mail ou pseudo (anciens comptes)" : "Pseudo"}
-                </label>
-                <div className="flex flex-col gap-3 sm:flex-row">
-                  <input
-                    id={authMode === "login" ? "login-email" : "username"}
-                    name={authMode === "login" ? "email" : "username"}
-                    type="text"
-                    autoComplete={authMode === "login" ? "username" : "nickname"}
-                    required
-                    minLength={authMode === "register" ? 3 : undefined}
-                    maxLength={authMode === "register" ? 24 : 254}
-                    pattern={authMode === "register" ? "[A-Za-z0-9_]{3,24}" : undefined}
-                    value={authMode === "login" ? email : username}
-                    onChange={(event) => authMode === "login" ? setEmail(event.target.value) : setUsername(event.target.value)}
-                    placeholder={authMode === "login" ? "vous@exemple.com" : "Ex. joueur_01"}
-                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition placeholder:text-white/25 focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
-                  />
-                </div>
-                {authMode === "register" && (
-                  <>
-                    <label htmlFor="register-email" className="mb-2 mt-5 block text-xs font-medium text-white/55">
-                      Adresse e-mail personnelle
-                    </label>
-                    <input
-                      id="register-email"
-                      name="email"
-                      type="email"
-                      autoComplete="email"
-                      required
-                      maxLength={254}
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      placeholder="vous@exemple.com"
-                      className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition placeholder:text-white/25 focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
-                    />
-                    <div className="mt-5 space-y-2 text-xs font-medium text-white/55">
-                      <label htmlFor="register-country">Pays</label>
-                      <CountrySelect id="register-country" value={country} onChange={setCountry} />
-                    </div>
-                    <label htmlFor="register-city" className="mb-2 mt-5 block text-xs font-medium text-white/55">
-                      Ville
-                    </label>
-                    <input
-                      id="register-city"
-                      name="city"
-                      autoComplete="address-level2"
-                      required
-                      maxLength={80}
-                      value={city}
-                      onChange={(event) => setCity(event.target.value)}
-                      className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
-                    />
-                    <label htmlFor="register-age" className="mb-2 mt-5 block text-xs font-medium text-white/55">
-                      Âge <span className="text-white/35">(facultatif)</span>
-                    </label>
-                    <input
-                      id="register-age"
-                      name="age"
-                      type="number"
-                      min={13}
-                      max={120}
-                      value={age}
-                      onChange={(event) => setAge(event.target.value)}
-                      className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
-                    />
-                  </>
-                )}
-                <label
-                  htmlFor="password"
-                  className="mb-2 mt-5 block text-xs font-medium text-white/55"
-                >
-                  Mot de passe
-                </label>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete={authMode === "login" ? "current-password" : "new-password"}
-                  required
-                  minLength={authMode === "register" ? 8 : undefined}
-                  maxLength={128}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm outline-none transition focus:border-emerald-300/60 focus:ring-2 focus:ring-emerald-300/10"
-                />
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-300 px-5 py-3 text-sm font-semibold text-accent-ink transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {submitting ? (
-                    <LoaderCircle className="animate-spin" size={17} />
-                  ) : (
-                    <ArrowRight size={17} />
-                  )}
-                  {authMode === "login" ? "Se connecter" : "Créer mon profil"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError("");
-                    setAuthNotice("");
-                    setAuthMode((current) =>
-                      current === "login" ? "register" : "login",
-                    );
-                  }}
-                  className="mt-4 w-full text-center text-sm text-emerald-100/70 hover:text-emerald-100"
-                >
-                  {authMode === "login"
-                    ? "Pas encore de compte ? Créer un profil"
-                    : "Déjà un compte ? Se connecter"}
-                </button>
-              </form>
-            )}
-
-            {error && (
-              <p
-                role="alert"
-                className="mt-4 max-w-xl rounded-xl border border-red-300/20 bg-red-950/30 px-4 py-3 text-sm text-red-200"
-              >
-                {error}
-              </p>
-            )}
-            {authNotice && (
-              <p role="status" className="mt-4 max-w-xl rounded-xl border border-emerald-300/20 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-100">
-                {authNotice}
-              </p>
-            )}
-
-            {!profile && (
-              <p className="mt-5 max-w-xl text-xs leading-5 text-white/35">
-                Les mots de passe sont stockés sous forme hachée et la session est
-                protégée par un cookie HttpOnly.
-              </p>
-            )}
-          </div>
-
-          <div className="lg:pl-8">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold tracking-[0.2em] text-white/40">
-                  À VOUS DE JOUER
-                </p>
-                <h2 className="mt-1 text-xl font-semibold">Choisir un mode</h2>
-              </div>
-              <Gamepad2 className="text-emerald-200/70" size={22} />
-            </div>
-
-            <nav aria-label="Modes de jeu" className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {playCards.map(({ href, icon: Icon, title, text, iconCls }) => (
               <Link
-                href="/match/en-ligne"
-                className="group flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition hover:border-emerald-200/30 hover:bg-emerald-200/[0.06]"
+                key={title}
+                href={href}
+                className="group flex items-center gap-4 rounded-2xl border border-line bg-surface p-5 shadow-soft transition hover:border-line-strong hover:shadow-deep"
               >
-                <span className="flex items-center gap-4">
-                  <span className="flex size-12 items-center justify-center rounded-xl bg-sky-300/10 text-sky-200">
-                    <RefreshCw size={21} />
-                  </span>
-                  <span>
-                    <span className="block font-semibold">Match en ligne</span>
-                    <span className="mt-1 block text-sm text-white/40">
-                      Trouvez un adversaire
-                    </span>
-                  </span>
+                <span className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ${iconCls}`}>
+                  <Icon size={22} aria-hidden />
                 </span>
-                <ArrowRight
-                  className="text-white/35 transition group-hover:translate-x-1 group-hover:text-emerald-200"
-                  size={19}
-                />
-              </Link>
-
-              <Link
-                href="/match/ia"
-                className="group flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition hover:border-emerald-200/30 hover:bg-emerald-200/[0.06]"
-              >
-                <span className="flex items-center gap-4">
-                  <span className="flex size-12 items-center justify-center rounded-xl bg-emerald-300/10 text-emerald-200">
-                    <Bot size={23} />
-                  </span>
-                  <span>
-                    <span className="block font-semibold">Jouer contre l&apos;IA</span>
-                    <span className="mt-1 block text-sm text-white/40">
-                      Entraînez-vous à votre rythme
-                    </span>
-                  </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{title}</span>
+                  <span className="mt-0.5 block text-sm leading-5 text-ink-muted">{text}</span>
                 </span>
-                <ArrowRight
-                  className="text-white/35 transition group-hover:translate-x-1 group-hover:text-emerald-200"
-                  size={19}
-                />
+                <ArrowRight size={17} className="shrink-0 text-ink-faint transition group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden />
               </Link>
-
-              <Link
-                href="/tournois"
-                className="group flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition hover:border-amber-200/30 hover:bg-amber-200/[0.05]"
-              >
-                <span className="flex items-center gap-4">
-                  <span className="flex size-12 items-center justify-center rounded-xl bg-amber-200/10 text-amber-100">
-                    <Trophy size={22} />
-                  </span>
-                  <span>
-                    <span className="block font-semibold">Voir les tournois</span>
-                    <span className="mt-1 block text-sm text-white/40">
-                      Consultez les compétitions
-                    </span>
-                  </span>
-                </span>
-                <ArrowRight
-                  className="text-white/35 transition group-hover:translate-x-1 group-hover:text-amber-100"
-                  size={19}
-                />
-              </Link>
-            </nav>
-
-            <div className="mt-5 flex items-start gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
-              <ArrowDownRight
-                size={17}
-                className="mt-0.5 shrink-0 text-white/35"
-              />
-              <p className="text-xs leading-5 text-white/40">
-                Le matchmaking en ligne et les compétitions locales sont
-                accessibles depuis ces raccourcis.
-              </p>
-            </div>
+            ))}
           </div>
         </section>
 
-        <LiveMatches />
+        {/* ── B+C. Progression compacte et distinctions réelles (connecté) ── */}
+        {profile && (
+          <section aria-label="Votre progression" className="card mt-6 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+              <div className="flex items-center gap-3">
+                <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-surface-2 text-accent">
+                  {avatar ? (
+                    avatar.startsWith("http") || avatar.startsWith("/") ? (
+                      <img src={avatar} alt="" className="size-full object-cover" />
+                    ) : (
+                      <span className="text-xl" aria-hidden>{avatar}</span>
+                    )
+                  ) : (
+                    <UserRound size={22} aria-hidden />
+                  )}
+                </span>
+                <span>
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    {profile.username}
+                    {profile.isPremium && <Crown size={15} className="text-gold" aria-label="Premium" />}
+                  </span>
+                  <span className="block text-xs text-ink-muted">
+                    {medal ? `${medal.emoji} ${medal.label}` : "Aucun rang pour l’instant"}
+                  </span>
+                </span>
+              </div>
 
-        {profile && <EngagementPanel />}
+              <dl className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1.5 text-xs">
+                  <Medal size={13} className="text-gold" aria-hidden />
+                  <dt className="text-ink-muted">ELO</dt>
+                  <dd className="font-semibold tabular-nums">{profile.elo}</dd>
+                </div>
+                <div className="flex items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1.5 text-xs">
+                  <Coins size={13} className="text-accent" aria-hidden />
+                  <dt className="text-ink-muted">Points</dt>
+                  <dd className="font-semibold tabular-nums">{formatPoints(profile.pointsFree)}</dd>
+                </div>
+                <Link
+                  href="/portefeuille"
+                  className="flex items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1.5 text-xs transition hover:border-line-strong"
+                  title="Voir le détail du portefeuille"
+                >
+                  <Wallet size={13} className="text-gold" aria-hidden />
+                  <span className="text-ink-muted">Argent</span>
+                  <span className="font-semibold tabular-nums">{formatCfa(profile.walletReal)}</span>
+                </Link>
+              </dl>
+
+              <span className="ml-auto flex items-center gap-4 text-xs font-medium">
+                <Link href="/mes-parties" className="text-accent hover:underline">Mes parties</Link>
+                <Link href="/classements" className="text-accent hover:underline">Classements</Link>
+              </span>
+            </div>
+
+            {progress && (
+              <div className="mt-5 border-t border-line pt-4">
+                <div className="flex items-baseline justify-between gap-3 text-xs">
+                  <span className="font-medium text-ink-soft">
+                    {progress.current
+                      ? `${progress.current.emoji} ${progress.current.label}`
+                      : "Progression"}
+                    {progress.next
+                      ? ` · plus que ${formatPoints(progress.remaining)} pts pour ${progress.next.emoji} ${progress.next.label}`
+                      : " · niveau maximum atteint"}
+                  </span>
+                  <span className="tabular-nums text-ink-muted">{progress.percent} %</span>
+                </div>
+                <div
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progress.percent}
+                  aria-label="Progression vers la prochaine médaille"
+                >
+                  <span className="block h-full rounded-full bg-gradient-to-r from-accent to-gold transition-all" style={{ width: `${progress.percent}%` }} />
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+              {medal ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1.5 font-semibold text-gold">
+                  {medal.emoji} Distinction · {medal.label}
+                </span>
+              ) : (
+                <span className="text-ink-muted">
+                  Gagnez vos premiers points en jouant pour débloquer la médaille{" "}
+                  {MEDAL_TIERS[0] ? `${MEDAL_TIERS[0].emoji} ${MEDAL_TIERS[0].label}` : "Débutant"}.
+                </span>
+              )}
+              {profile.isPremium && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1.5 font-semibold text-gold">
+                  <Crown size={13} aria-hidden />
+                  Premium{profile.premiumLevel ? ` niveau ${profile.premiumLevel}` : ""}
+                </span>
+              )}
+            </div>
+          </section>
+        )}
+
+        {profile && <div className="mt-6"><EngagementPanel /></div>}
+
+        {/* ── D. Statut : Premium ou gratuit, jamais les mêmes blocs ── */}
+        {profile &&
+          (profile.isPremium ? (
+            <section aria-label="Abonnement Premium" className="mt-6 flex flex-wrap items-center gap-4 rounded-3xl border border-gold/40 bg-gold/10 p-5 sm:p-6">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gold/20 text-gold">
+                <Crown size={22} aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-semibold">
+                  Premium{profile.premiumLevel ? ` niveau ${profile.premiumLevel}` : ""}
+                </h2>
+                <p className="mt-1 text-sm leading-6 text-ink-muted">
+                  Parties en ligne illimitées incluses avec votre niveau.
+                  {premiumExpiry ? ` Abonnement actif jusqu’au ${premiumExpiry}.` : ""}
+                </p>
+              </div>
+              <span className="flex flex-wrap gap-2 text-sm font-medium">
+                <Link href="/mes-parties" className="rounded-full border border-gold/40 px-3.5 py-2 text-gold transition hover:bg-gold/15">Mes statistiques</Link>
+                <Link href="/tournois" className="rounded-full border border-gold/40 px-3.5 py-2 text-gold transition hover:bg-gold/15">Mes tournois</Link>
+              </span>
+            </section>
+          ) : (
+            <section aria-label="Avantages Premium" className="mt-6 flex flex-wrap items-center gap-4 rounded-3xl border border-line bg-surface-2 p-5 sm:p-6">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gold/15 text-gold">
+                <Sparkles size={22} aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-semibold">Passez Premium</h2>
+                <p className="mt-1 text-sm leading-6 text-ink-muted">
+                  Parties en ligne illimitées, statistiques avancées et distinctions exclusives. Sans engagement sur les jeux gratuits.
+                </p>
+              </div>
+              <Link href="/premium" className="btn btn-primary min-h-11 px-4 py-2 text-sm">
+                Découvrir Premium
+                <ArrowRight size={15} aria-hidden />
+              </Link>
+            </section>
+          ))}
+
+        {/* ── Authentification (déconnecté) : formulaires inchangés ── */}
+        {!profile && !loading && activationEmail && (
+          <form onSubmit={handleVerifyEmail} className="card mt-8 max-w-xl p-6 sm:p-8">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <UserRound size={17} className="text-accent" aria-hidden />
+              Confirmer votre adresse e-mail
+            </div>
+            <p className="mt-2 text-sm leading-6 text-ink-muted">
+              Un code à 6 chiffres a été envoyé à <strong className="text-ink-soft">{activationEmail}</strong>. Il est valable 24 heures.
+            </p>
+            <label htmlFor="activation-code" className={labelCls}>
+              Code d’activation
+            </label>
+            <input
+              id="activation-code"
+              name="activation-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+              value={activationCode}
+              onChange={(event) => setActivationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              className={`${inputCls} text-center font-mono text-lg tracking-[0.35em]`}
+            />
+            <button type="submit" disabled={submitting} className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60">
+              {submitting ? <LoaderCircle className="animate-spin" size={17} /> : <ArrowRight size={17} />}
+              Confirmer et accéder à la plateforme
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActivationEmail("");
+                setActivationCode("");
+                setAuthMode("login");
+                setAuthNotice("");
+                setError("");
+              }}
+              className="mt-4 w-full text-center text-sm text-accent hover:underline"
+            >
+              Retour à la connexion
+            </button>
+          </form>
+        )}
+
+        {!profile && !loading && !activationEmail && (
+          <form onSubmit={handleContinue} className="card mt-8 max-w-xl p-6 sm:p-8">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <UserRound size={17} className="text-accent" aria-hidden />
+              {authMode === "login" ? "Se connecter" : "Créer un nouveau profil"}
+            </div>
+            <p className="mt-2 text-sm leading-6 text-ink-muted">
+              {authMode === "login"
+                ? "Connectez-vous avec votre adresse e-mail et votre mot de passe."
+                : "Renseignez votre identité, une adresse e-mail valide et un mot de passe d’au moins 8 caractères."}
+            </p>
+            {authMode === "register" && (
+              <>
+                <label htmlFor="register-name" className={labelCls}>
+                  Nom complet
+                </label>
+                <input
+                  id="register-name"
+                  name="name"
+                  autoComplete="name"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className={inputCls}
+                />
+              </>
+            )}
+            <label htmlFor={authMode === "login" ? "login-email" : "username"} className={labelCls}>
+              {authMode === "login" ? "Adresse e-mail ou pseudo (anciens comptes)" : "Pseudo"}
+            </label>
+            <input
+              id={authMode === "login" ? "login-email" : "username"}
+              name={authMode === "login" ? "email" : "username"}
+              type="text"
+              autoComplete={authMode === "login" ? "username" : "nickname"}
+              required
+              minLength={authMode === "register" ? 3 : undefined}
+              maxLength={authMode === "register" ? 24 : 254}
+              pattern={authMode === "register" ? "[A-Za-z0-9_]{3,24}" : undefined}
+              value={authMode === "login" ? email : username}
+              onChange={(event) => authMode === "login" ? setEmail(event.target.value) : setUsername(event.target.value)}
+              placeholder={authMode === "login" ? "vous@exemple.com" : "Ex. joueur_01"}
+              className={`${inputCls} min-w-0 flex-1`}
+            />
+            {authMode === "register" && (
+              <>
+                <label htmlFor="register-email" className={labelCls}>
+                  Adresse e-mail personnelle
+                </label>
+                <input
+                  id="register-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  maxLength={254}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="vous@exemple.com"
+                  className={inputCls}
+                />
+                <div className="mt-5 space-y-2 text-xs font-medium text-ink-muted">
+                  <label htmlFor="register-country">Pays</label>
+                  <CountrySelect id="register-country" value={country} onChange={setCountry} />
+                </div>
+                <label htmlFor="register-city" className={labelCls}>
+                  Ville
+                </label>
+                <input
+                  id="register-city"
+                  name="city"
+                  autoComplete="address-level2"
+                  required
+                  maxLength={80}
+                  value={city}
+                  onChange={(event) => setCity(event.target.value)}
+                  className={inputCls}
+                />
+                <label htmlFor="register-age" className={labelCls}>
+                  Âge <span className="text-ink-faint">(facultatif)</span>
+                </label>
+                <input
+                  id="register-age"
+                  name="age"
+                  type="number"
+                  min={13}
+                  max={120}
+                  value={age}
+                  onChange={(event) => setAge(event.target.value)}
+                  className={inputCls}
+                />
+              </>
+            )}
+            <label htmlFor="password" className={labelCls}>
+              Mot de passe
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete={authMode === "login" ? "current-password" : "new-password"}
+              required
+              minLength={authMode === "register" ? 8 : undefined}
+              maxLength={128}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className={inputCls}
+            />
+            <button type="submit" disabled={submitting} className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60">
+              {submitting && <LoaderCircle className="animate-spin" size={17} />}
+              {authMode === "login" ? "Se connecter" : "Créer mon profil"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setAuthNotice("");
+                setAuthMode((current) => current === "login" ? "register" : "login");
+              }}
+              className="mt-4 w-full text-center text-sm font-medium text-accent hover:underline"
+            >
+              {authMode === "login" ? "Pas encore de compte ? Créer un profil" : "Déjà un compte ? Se connecter"}
+            </button>
+          </form>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-4 max-w-xl rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        {authNotice && (
+          <p role="status" className="mt-4 max-w-xl rounded-xl border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-ink">
+            {authNotice}
+          </p>
+        )}
+        {!profile && !loading && (
+          <p className="mt-5 max-w-xl text-xs leading-5 text-ink-faint">
+            Les mots de passe sont stockés sous forme hachée et la session est protégée par un cookie HttpOnly.
+          </p>
+        )}
+
+        {/* ── Profil : replié, après le jeu (fonctionnalités inchangées) ── */}
+        {profile && (
+          <details
+            open={editOpen}
+            onToggle={(event) => setEditOpen(event.currentTarget.open)}
+            className="group card mt-6 p-5 sm:p-6"
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-1 py-1 text-sm font-medium text-ink-soft hover:text-ink">
+              <span>Profil, avatar et préférences</span>
+              <ArrowRight size={15} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden />
+            </summary>
+
+            <form onSubmit={handleSaveProfile} className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label htmlFor="profile-username" className="text-xs font-medium text-ink-muted sm:col-span-2">
+                Pseudo
+                <input
+                  id="profile-username"
+                  required
+                  minLength={3}
+                  maxLength={24}
+                  pattern="[A-Za-z0-9_]{3,24}"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  className={inputCls}
+                />
+              </label>
+              <div className="space-y-2 text-xs font-medium text-ink-muted sm:col-span-2">
+                <label htmlFor="profile-country">Pays de résidence</label>
+                <CountrySelect id="profile-country" value={country} onChange={setCountry} />
+                <CountryPaymentNotice />
+              </div>
+              {([
+                ["city", "Ville", city, setCity],
+                ["neighborhood", "Quartier", neighborhood, setNeighborhood],
+              ] as const).map(([id, label, value, setValue]) => (
+                <label key={id} htmlFor={`profile-${id}`} className="text-xs font-medium text-ink-muted">
+                  {label}
+                  <input
+                    id={`profile-${id}`}
+                    maxLength={80}
+                    value={value}
+                    onChange={(event) => setValue(event.target.value)}
+                    className={inputCls}
+                  />
+                </label>
+              ))}
+              <button type="submit" disabled={savingProfile} className="btn btn-primary min-h-11 px-4 py-3 text-sm disabled:opacity-50 sm:col-span-2">
+                {savingProfile && <LoaderCircle className="animate-spin" size={16} />}
+                {savingProfile ? "Enregistrement…" : "Enregistrer mon profil"}
+              </button>
+            </form>
+
+            <div className="mt-5 rounded-2xl border border-line bg-surface-2 p-4">
+              <h3 className="mb-3 text-xs font-medium uppercase tracking-wider text-ink-soft">
+                Avatar
+              </h3>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-medium text-ink-muted">Emoji</span>
+                  <div className="flex flex-wrap gap-1">
+                    {["😀", "😎", "🤖", "👑", "🔥", "💎", "🎯", "🐎", "⚔️", "🛡️"].map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          setAvatar(emoji);
+                          setSelectedEmoji(emoji);
+                        }}
+                        className={`p-1.5 text-xs transition ${selectedEmoji === emoji ? "rounded-full bg-accent/15 ring-2 ring-accent" : "rounded-full hover:bg-surface-3"}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex w-full items-center gap-3">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleUploadAvatar}
+                    disabled={uploadingAvatar}
+                    aria-label="Image d’avatar"
+                    className="w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink-muted outline-none focus:border-accent"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveAvatar}
+                    disabled={savingProfile || !avatar}
+                    className="btn btn-primary min-h-11 shrink-0 px-4 py-2 text-sm disabled:opacity-50"
+                  >
+                    {savingProfile ? <LoaderCircle className="animate-spin" size={14} /> : "Enregistrer l’avatar"}
+                  </button>
+                </div>
+              </div>
+              {uploadingAvatar && (
+                <p className="mt-2 text-xs text-ink-muted">Upload de l’image en cours…</p>
+              )}
+              {avatar && avatar.startsWith("/") && (
+                <img src={avatar} alt="Avatar" className="mt-3 h-24 w-24 rounded-xl border border-line object-cover" />
+              )}
+            </div>
+
+            <div className="mt-5">
+              <label htmlFor="profile-draughts-variant" className="mb-2 block text-xs font-medium text-ink-muted">
+                Variante de dames préférée pour jouer contre l’IA
+              </label>
+              <select
+                id="profile-draughts-variant"
+                value={profile.draughtsVariant}
+                disabled={savingPreference}
+                onChange={(event) => void handleDraughtsVariantChange(event.target.value as DraughtsVariant)}
+                className="w-full rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-ink outline-none focus:border-accent disabled:opacity-60"
+              >
+                {DRAUGHTS_VARIANTS.map((variant) => (
+                  <option key={variant.value} value={variant.value}>
+                    {variant.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-2 text-xs text-ink-faint">
+                {savingPreference ? "Enregistrement..." : "Cette préférence est sauvegardée sur votre profil."}
+              </p>
+            </div>
+          </details>
+        )}
+
+        <div className="mt-10">
+          <LiveMatches />
+        </div>
 
         <div className="mt-8">
           <HomeRankings />
         </div>
 
-        <footer className="mt-10 flex flex-col justify-between gap-2 border-t border-white/[0.08] pt-5 text-xs text-white/30 sm:flex-row">
-          <span>THOT STRATÉGIE · Jeux de dames et d&apos;échecs</span>
+        <footer className="mt-10 flex flex-col justify-between gap-2 border-t border-line pt-5 text-xs text-ink-faint sm:flex-row">
+          <span>THOT STRATÉGIE · Jeux de dames et d’échecs</span>
           <span className="flex gap-4">
-            <Link href="/premium" className="hover:text-white/60">Premium</Link>
-            <button type="button" className="hover:text-white/60" onClick={() => window.dispatchEvent(new Event("thot:install"))}>
+            <Link href="/premium" className="hover:text-ink">Premium</Link>
+            <button type="button" className="hover:text-ink" onClick={() => window.dispatchEvent(new Event("thot:install"))}>
               Installer l’application
             </button>
           </span>
