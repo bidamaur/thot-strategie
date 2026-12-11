@@ -40,7 +40,11 @@ async function ensureDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD COLUMN IF NOT EXISTS "gameType" VARCHAR(10) DEFAULT 'CHECKERS'`);
   // Mise à jour de la contrainte unique sur OpponentScore pour séparer les scores par type de jeu.
   await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" DROP CONSTRAINT IF EXISTS "OpponentScore_playerAId_playerBId_key"`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD CONSTRAINT IF NOT EXISTS "OpponentScore_playerAId_playerBId_gameType_key" UNIQUE ("playerAId", "playerBId", "gameType")`);
+  try {
+    await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD CONSTRAINT "OpponentScore_playerAId_playerBId_gameType_key" UNIQUE ("playerAId", "playerBId", "gameType")`);
+  } catch {
+    // Contrainte déjà présente, on ignore.
+  }
 }
 
 async function main(): Promise<void> {
