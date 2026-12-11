@@ -495,25 +495,28 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       const current = matchRef.current;
       if (!current || current.matchId !== state.matchId) return;
       const pending = optimisticMoveRef.current;
-      const isNewMove = state.moves.length > current.moves.length;
-      if (isNewMove) {
-        const moveId = state.moveId ?? `ply-${state.moves.length}`;
+      const newMove = state.move as OnlinePly | undefined;
+      const newPly = state.ply ?? current.moves.length + 1;
+      const isNewMove = Boolean(newMove) && newPly > current.moves.length;
+      if (isNewMove && newMove) {
+        const moveId = state.moveId ?? `ply-${newPly}`;
         const isOwnMove = state.playerId === current.playerId;
         const isPendingMove = isOwnMove &&
           pending?.matchId === state.matchId &&
-          (pending.moveId === state.moveId || state.moves.length >= pending.ply);
+          (pending.moveId === state.moveId || newPly >= pending.ply);
         setLastMoveMotion({
           matchId: state.matchId,
           moveId,
           playerId: state.playerId,
-          ply: state.moves.length,
+          ply: newPly,
           animate: !isOwnMove || (isPendingMove ? pending.animate : state.ownMoveAnimationEnabled),
         });
         playPieceMoveSound();
       }
+      const nextMoves = isNewMove && newMove ? [...current.moves, newMove] : current.moves;
       const nextMatch: MatchState = {
         ...current,
-        moves: state.moves,
+        moves: nextMoves,
         status: state.status,
         winnerId: state.winnerId,
         drawOfferById: state.drawOfferById,
@@ -521,7 +524,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       };
       matchRef.current = nextMatch;
       setMatch(nextMatch);
-      if (pending?.matchId === state.matchId && state.moves.length >= pending.ply) {
+      if (pending?.matchId === state.matchId && nextMoves.length >= pending.ply) {
         optimisticMoveRef.current = null;
         pendingMoveIdRef.current = null;
         setOptimisticMove(null);
@@ -1746,7 +1749,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           )}
           <div
             ref={boardZoneRef}
-            className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-2 sm:p-3 lg:p-4 rounded-xl border-[4px] border-black/40 shadow-[0_30px_80px_-24px_rgb(0_0_0/0.9)] sm:rounded-xl sm:border-[8px]"
+            className="board-touch-zone relative grid aspect-square w-full overflow-hidden p-1 sm:p-1.5 lg:p-2 rounded-xl border-[4px] border-black/40 shadow-[0_30px_80px_-24px_rgb(0_0_0/0.9)] sm:rounded-xl sm:border-[6px]"
             style={{
               gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
               ...(boardFullscreen
@@ -1799,7 +1802,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                     {piece && !motion.isHidden(square) && (
                       <span
                         key={motion.promotionKey === square ? `promo${lastMoveMotion?.moveId ?? plyCount}` : "p"}
-                        className={`absolute inset-0 z-[2] flex items-center justify-center ${drag?.from === square ? "opacity-0" : ""}`}
+                        className="relative z-[2] w-full h-full flex items-center justify-center overflow-hidden"
                       >
                         <ChessPieceSVG
                           color={piece.color as "w" | "b"}
@@ -1858,7 +1861,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                         if (!consumeClick() && playable) selectDraughtsSquare(coordinate);
                       }}
                       className={[
-                        "relative flex aspect-square items-center justify-center touch-none select-none focus:z-10 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-accent",
+                        "board-square relative flex aspect-square items-center justify-center touch-none select-none focus:z-10 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-accent",
                         playable ? "bg-board-dark" : "bg-board-light",
                         selected ? "ring-4 ring-inset ring-accent-strong" : "",
                         isLastSquare(key) ? "after:absolute after:inset-0 after:bg-[rgb(155_199_0/0.38)]" : "",
@@ -1875,7 +1878,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                       {piece && !motion.isHidden(key) && (
                         <span
                           key={motion.promotionKey === key ? `promo${lastMoveMotion?.moveId ?? plyCount}` : "p"}
-                          className={`absolute inset-0 z-[2] flex items-center justify-center ${drag?.from === key ? "opacity-0" : ""}`}
+                          className="relative z-[2] w-full h-full flex items-center justify-center overflow-hidden"
                         >
                           <span
                             className={[

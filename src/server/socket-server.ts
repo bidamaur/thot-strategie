@@ -998,7 +998,6 @@ export function attachSocketServer(httpServer: HttpServer): Server {
     match.processingMove = true;
     let chessGameForMove: Chess | null = null;
     let chessMoveApplied = false;
-    let movePersisted = false;
     let nextDraughtsPosition: DraughtsPosition | null = null;
     try {
       if (match.moves.length === 0 && match.timeControlMinutes && match.whiteTimeMs === null) {
@@ -1114,21 +1113,10 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         }
       }
 
-      const moves = [...match.moves, normalizedMove];
-      const moveData = JSON.parse(
-        JSON.stringify(normalizedMove),
-      ) as Prisma.InputJsonValue;
-      await prisma.$transaction([
-        prisma.matchMove.create({
-          data: { matchId: match.matchId, ply: match.moves.length, move: moveData },
-        }),
-        prisma.match.update({
-          where: { id: match.matchId },
-          data: { plyCount: { increment: 1 } },
-        }),
-      ]);
-      movePersisted = true;
-      match.moves = moves;
+      // Mise à jour de l'état en mémoire uniquement (source de vérité pendant la partie).
+      // La persistance DB (MatchMove, Match.plyCount) est différée à la fin de partie
+      // via settleMatch(), ce qui évite une transaction SQL sur chaque coup.
+      match.moves = [...match.moves, normalizedMove];
       if (nextDraughtsPosition) match.draughtsPosition = nextDraughtsPosition;
       const ownMoveAnimationEnabled = await getSetting("match.ownMoveAnimationsEnabled");
       // Comme sur Lichess : l'offre reste valable pendant le coup de son auteur ;
@@ -1143,7 +1131,9 @@ export function attachSocketServer(httpServer: HttpServer): Server {
       for (const participantId of match.playerIds) {
         connectedPlayers.get(participantId)?.emit("move_accepted", {
           matchId: match.matchId,
-          moves: match.moves,
+          // Seul le nouveau coup est envoyé (l'historique est déjà côté client).
+          move: normalizedMove,
+          ply: match.moves.length,
           status: isFinished || autoDraw ? "FINISHED" : "IN_PROGRESS",
           winnerId,
           drawOfferById: match.drawOfferById,
@@ -1167,7 +1157,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         publishSpectatorUpdate(match);
       }
     } catch (error) {
-      if (!movePersisted && chessMoveApplied) chessGameForMove?.undo();
+      if (chessMoveApplied) chessGameForMove?.undo();
       console.error("Erreur lors de la validation du coup :", error);
       rejectMove("Le serveur n’a pas pu valider ce coup.");
     } finally {

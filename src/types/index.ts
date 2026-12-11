@@ -135,7 +135,9 @@ export interface ServerToClientEvents {
   }) => void;
   move_accepted: (payload: {
     matchId: string;
-    moves: OnlinePly[];
+    // Seul le nouveau coup est envoyé (l'historique est déjà côté client).
+    move: OnlinePly;
+    ply: number;
     status: "IN_PROGRESS" | "FINISHED";
     winnerId: string | null;
     drawOfferById: string | null;

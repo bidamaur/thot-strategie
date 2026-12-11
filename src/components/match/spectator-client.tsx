@@ -199,7 +199,7 @@ export function SpectatorClient({ matchId }: { matchId: string }) {
             <div
               role="img"
               aria-label={`Plateau en lecture seule : ${match.whiteUsername} contre ${match.blackUsername}`}
-              className="mx-auto grid aspect-square w-full max-w-[680px] overflow-hidden rounded-lg border-4 border-board-frame shadow-xl"
+              className="mx-auto grid aspect-square w-full overflow-hidden rounded-lg border-4 border-board-frame shadow-xl board-touch-zone"
               style={{
                 gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
               }}
@@ -214,10 +214,10 @@ export function SpectatorClient({ matchId }: { matchId: string }) {
                   return (
                     <div
                       key={square}
-                      className={`relative flex aspect-square items-center justify-center ${light ? "bg-board-light" : "bg-board-dark"}`}
+                      className={`board-square relative flex aspect-square items-center justify-center ${light ? "bg-board-light" : "bg-board-dark"}`}
                     >
                       {piece && (
-                        <span className="absolute inset-0 flex items-center justify-center">
+                        <span className="relative z-[2] w-full h-full flex items-center justify-center overflow-hidden">
                           <ChessPieceSVG
                             color={piece.color}
                             type={piece.type}
@@ -235,10 +235,10 @@ export function SpectatorClient({ matchId }: { matchId: string }) {
                     return (
                       <div
                         key={`${row}-${col}`}
-                        className={`flex aspect-square items-center justify-center ${playable ? "bg-board-dark" : "bg-board-light"}`}
+                        className={`board-square flex aspect-square items-center justify-center ${playable ? "bg-board-dark" : "bg-board-light"}`}
                       >
                         {piece && (
-                          <span className={`flex size-[90%] items-center justify-center rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)] ${piece.color === "w" ? "border-[#ffffff] bg-[#ffffff] text-black" : "border-[#000000] bg-[#000000] text-white"}`}>
+                          <span className={`relative z-[2] w-full h-full flex items-center justify-center overflow-hidden size-[90%] rounded-full border-2 shadow-[inset_0_-3px_0_rgb(0_0_0/0.18),0_2px_4px_rgb(0_0_0/0.35)] ${piece.color === "w" ? "border-[#ffffff] bg-[#ffffff] text-black" : "border-[#000000] bg-[#000000] text-white"}`}>
                             {piece.king && <Crown className="size-1/2" />}
                           </span>
                         )}

@@ -168,10 +168,10 @@ function FallbackChessPiece({ color, type, size = 90, className }: ChessPieceSVG
     <svg
       width={`${size}%`}
       height={`${size}%`}
-      viewBox="0 0 100 100"
+      viewBox="0 12 100 100"
       preserveAspectRatio="xMidYMid meet"
       className={`select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] ${className ?? ""}`}
-      style={{ display: "block", transform: "translateY(-6%)" }}
+      style={{ display: "block" }}
       aria-label={type}
     >
       <defs>
@@ -232,7 +232,7 @@ export function ChessPieceSVG({ color, type, size = 90, className }: ChessPieceS
       role="img"
       aria-label={type}
       className={`select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] ${className ?? ""}`}
-      style={{ ...style, transform: "translateY(-6%)" }}
+      style={{ ...style }}
     />
   );
 }
