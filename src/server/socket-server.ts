@@ -1612,7 +1612,6 @@ export function attachSocketServer(httpServer: HttpServer): Server {
                   ? PrismaDraughtsVariant.ENGLISH
                   : PrismaDraughtsVariant.INTERNATIONAL
                 : null,
-            movesHistory: [],
             mode: PrismaMatchMode[self.mode as keyof typeof PrismaMatchMode],
             rated: self.mode === "RATED",
             stakeAmount:

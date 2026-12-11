@@ -40,10 +40,11 @@ async function ensureDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD COLUMN IF NOT EXISTS "gameType" VARCHAR(10) DEFAULT 'CHECKERS'`);
   // Mise à jour de la contrainte unique sur OpponentScore pour séparer les scores par type de jeu.
   await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" DROP CONSTRAINT IF EXISTS "OpponentScore_playerAId_playerBId_key"`);
-  try {
+  const constraintExists = await prisma.$queryRawUnsafe<{ count: number }[]>(
+    `SELECT COUNT(*)::int AS count FROM pg_constraint WHERE conname = 'OpponentScore_playerAId_playerBId_gameType_key'`,
+  );
+  if ((constraintExists[0]?.count ?? 0) === 0) {
     await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD CONSTRAINT "OpponentScore_playerAId_playerBId_gameType_key" UNIQUE ("playerAId", "playerBId", "gameType")`);
-  } catch {
-    // Contrainte déjà présente, on ignore.
   }
 }
 
