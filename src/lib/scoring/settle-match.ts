@@ -567,7 +567,7 @@ function settleInTransaction(
         moneyCommission,
       };
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 },
   );
 }
 
@@ -652,7 +652,7 @@ function abortInTransaction(matchId: string): Promise<{ aborted: boolean }> {
       }
       return { aborted: true };
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 },
   );
 }
 

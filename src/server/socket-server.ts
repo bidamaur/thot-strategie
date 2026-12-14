@@ -1744,7 +1744,7 @@ export function attachSocketServer(httpServer: HttpServer): Server {
           });
         }
         return created;
-      }, { isolationLevel: "Serializable" }));
+      }, { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }));
     } catch (error) {
       await matchmaking.finalizeMatch(self.playerId);
       await matchmaking.finalizeMatch(opponent.playerId);
@@ -1763,9 +1763,15 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         });
         for (const entry of [self, opponent]) {
           connectedPlayers.get(entry.playerId)?.emit("server_error", {
-            message: prismaError?.code === "P2034"
-              ? "Serveur occupé, nouvelle tentative automatique..."
-              : "Impossible de créer la partie. Réessayez.",
+            message:
+              prismaError?.code === "P2034" ||
+              prismaError?.code === "P2028" ||
+              prismaError?.code === "P2024" ||
+              prismaError?.code === "P1001" ||
+              prismaError?.code === "P1002" ||
+              prismaError?.code === "P1008"
+                ? "Serveur occupé, nouvelle tentative automatique..."
+                : "Impossible de créer la partie. Réessayez.",
           });
         }
       }

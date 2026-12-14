@@ -1,4 +1,3 @@
-import { Prisma } from "@/generated/prisma-client";
 import { notify } from "@/lib/community/notifications";
 import { DIFFICULTIES, SUPER_LEVEL, type Difficulty } from "@/lib/engine/game-settings";
 import { getPrivileges } from "@/lib/premium/privileges";
@@ -118,11 +117,13 @@ export async function ensureDailyTrialNotice(userId: string, now = new Date()): 
   noticeChecked.set(userId, day);
   if (noticeChecked.size > 50_000) noticeChecked.clear();
   if (!access.trial.available) return false;
-  try {
-    await prisma.aiDailyTrial.create({ data: { userId, day } });
-  } catch (error) {
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
-  }
+  // Création atomique sans erreur : `create()` + P2002 attrapé faisait
+  // journaliser un `prisma:error` à chaque relevé de notifications (bruit prod).
+  await prisma.aiDailyTrial.upsert({
+    where: { userId_day: { userId, day } },
+    create: { userId, day },
+    update: {},
+  });
   const claimed = await prisma.aiDailyTrial.updateMany({ where: { userId, day, notifiedAt: null, usedAt: null }, data: { notifiedAt: now } });
   if (claimed.count !== 1) return false;
   const label = DIFFICULTIES.find((d) => d.value === SUPER_LEVEL)?.label ?? "Niveau 5";

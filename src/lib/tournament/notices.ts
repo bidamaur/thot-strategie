@@ -1,4 +1,3 @@
-import { Prisma } from "@/generated/prisma-client";
 import { notify, type NotifyInput } from "@/lib/community/notifications";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings/service";
@@ -13,16 +12,14 @@ import { getSetting } from "@/lib/settings/service";
  * déclenche la synchronisation. Ne fait jamais échouer l'action principale.
  */
 
-const isUnique = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-
 async function claim(tournamentId: string, userId: string, kind: string): Promise<boolean> {
-  try {
-    await prisma.tournamentNotice.create({ data: { tournamentId, userId, kind } });
-    return true;
-  } catch (error) {
-    if (isUnique(error)) return false;
-    throw error;
-  }
+  // Atomique et sans erreur : `create()` + P2002 attrapé journalisait un
+  // `prisma:error` à chaque synchronisation pour chaque participant déjà notifié.
+  const result = await prisma.tournamentNotice.createMany({
+    data: [{ tournamentId, userId, kind }],
+    skipDuplicates: true,
+  });
+  return result.count === 1;
 }
 
 const ordinal = (n: number) => (n === 1 ? "1er" : `${n}e`);

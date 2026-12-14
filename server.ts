@@ -72,6 +72,18 @@ async function main(): Promise<void> {
     console.warn("Impossible de régénérer le client Prisma au démarrage :", error);
   }
 
+  // Production : appliquer les migrations Prisma en attente avant de servir.
+  // Sans cela, la base de production peut rester en retard sur le schéma
+  // livré (colonnes/types manquants → créations de parties en échec).
+  // Désactivable explicitement via THOT_SKIP_MIGRATE_DEPLOY=1.
+  if (!dev && process.env.THOT_SKIP_MIGRATE_DEPLOY !== "1") {
+    try {
+      execSync("npx prisma migrate deploy", { stdio: "inherit", cwd: process.cwd() });
+    } catch (error) {
+      console.warn("Migrations Prisma non appliquées au démarrage :", error);
+    }
+  }
+
   const app = next({ dev, hostname, port });
   await app.prepare();
   await ensureDatabase();
