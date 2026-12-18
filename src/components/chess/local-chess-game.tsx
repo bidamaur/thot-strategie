@@ -335,12 +335,9 @@ export function LocalChessGame({
   );
 
   return (
-    <main className="game-no-select relative min-h-screen overflow-hidden bg-canvas text-ink">
-      <div className="pointer-events-none absolute -left-40 top-[-18rem] h-[38rem] w-[38rem] rounded-full bg-emerald-500/10 blur-[130px]" />
-      <div className="pointer-events-none absolute -right-40 top-80 h-[30rem] w-[30rem] rounded-full bg-amber-400/5 blur-[120px]" />
-
-      <div className="relative mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 pb-10 sm:px-8">
-        <header className="flex items-center justify-between border-b border-white/10 py-5">
+    <main className="table-wood table-wood-safe game-no-select relative min-h-[100dvh] overflow-hidden">
+      <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-none flex-col px-2 sm:px-3 pb-2">
+        <header className="table-wood-panel px-3 py-2 flex items-center justify-between gap-2 z-10 border-b border-thot-border">
           <Link href="/" className="flex items-center gap-3">
             <span className="flex size-11 items-center justify-center rounded-2xl border border-emerald-300/20 bg-emerald-400/10 text-emerald-200">
               <Swords size={21} />
@@ -414,7 +411,7 @@ export function LocalChessGame({
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.65fr)]">
             <section
               aria-label="Échiquier"
-              className="mx-auto w-full max-w-[680px] rounded-3xl border border-white/10 bg-white/[0.035] p-3 shadow-2xl shadow-black/30 sm:p-5"
+              className="mx-auto w-full max-w-[680px] table-wood-panel rounded-3xl p-3 sm:p-5"
             >
               <div
                 className={`mb-3 flex items-center justify-between rounded-xl border px-3 py-2 ${
@@ -454,7 +451,12 @@ export function LocalChessGame({
                     boardZoneRef(el);
                     setBoardFullscreenElement(el);
                   }}
-                  className={`board-touch-zone relative grid touch-none select-none grid-cols-8 overflow-hidden aspect-square w-full max-w-full p-2 sm:p-3 lg:p-4 rounded-xl border-[4px] border-black/40 shadow-[0_30px_80px_-24px_rgb(0_0_0/0.9)] sm:border-[8px] ${boardFullscreen ? "board-fullscreen-board" : ""}`}
+                  className={`board-touch-zone relative grid touch-none select-none overflow-hidden p-1 sm:p-1.5 table-wood-board-wrap table-wood-board bg-thot-board-bg ${boardFullscreen ? "fixed inset-0 z-[50] p-2" : ""}`}
+                  style={{
+                    "--board-cols": 8,
+                    gridTemplateColumns: `repeat(8, minmax(0, 1fr))`,
+                    gridTemplateRows: `repeat(8, minmax(0, 1fr))`,
+                  } as React.CSSProperties}
                 >
                 {Array.from({ length: 8 }, (_, row) =>
                   FILES.map((file, column) => {
@@ -490,7 +492,7 @@ export function LocalChessGame({
                         }}
                         className={[
                           "board-square relative flex aspect-square touch-none select-none items-center justify-center transition-colors duration-150 focus:z-10 focus:outline-none",
-                          isLight ? "bg-board-light" : "bg-board-dark",
+                          isLight ? "table-wood-square-light" : "table-wood-square-dark",
                           isSelected ? "is-selected" : "",
                           isLastMoveSquare ? "is-last-move" : "",
                           isCheckedKing ? "is-check" : "",
@@ -503,7 +505,7 @@ export function LocalChessGame({
                           <span
                             key={motion.promotionKey === square ? `promo${gameSeq}:${moveHistory.length}` : "p"}
                             aria-hidden="true"
-                            className={`absolute inset-0 z-[2] flex items-center justify-center ${drag?.from === square ? "opacity-0" : ""}`}
+                            className={`relative z-[2] w-full h-full flex items-center justify-center overflow-hidden ${drag?.from === square ? "opacity-0" : ""}`}
                           >
                             <ChessPieceSVG
                               color={piece.color as "w" | "b"}
@@ -516,9 +518,7 @@ export function LocalChessGame({
                         {column === 0 && (
                           <span
                             aria-hidden="true"
-                            className={`absolute left-1 top-0.5 z-[3] text-[10px] font-semibold sm:left-1.5 sm:top-1 ${
-                              isLight ? "text-board-dark" : "text-board-light"
-                            }`}
+                            className="absolute left-1 top-0.5 z-[3] text-[10px] font-semibold sm:left-1.5 sm:top-1"
                           >
                             {square[1]}
                           </span>
@@ -526,9 +526,7 @@ export function LocalChessGame({
                         {row === 7 && (
                           <span
                             aria-hidden="true"
-                            className={`absolute bottom-0 right-1 z-[3] text-[10px] font-semibold sm:right-1.5 ${
-                              isLight ? "text-board-dark" : "text-board-light"
-                            }`}
+                            className="absolute bottom-0 right-1 z-[3] text-[10px] font-semibold sm:right-1.5"
                           >
                             {square[0]}
                           </span>

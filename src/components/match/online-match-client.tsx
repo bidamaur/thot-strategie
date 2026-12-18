@@ -177,7 +177,7 @@ function getKingSquare(game: Chess, color: "w" | "b"): Square | null {
 
 // Apparence des pièces : la même pour le plateau et pour le calque d'animation.
 const DRAUGHTS_DISC =
-  "relative flex size-[92%] items-center justify-center rounded-full overflow-hidden border-3 shadow-[0_4px_12px_rgb(0_0_0/0.55)]";
+  "relative flex size-[90%] items-center justify-center rounded-full overflow-hidden border-3 shadow-[0_4px_12px_rgb(0_0_0/0.55)]";
 const draughtsColors = (color: string) =>
   color === "w"
     ? "border-[#d4d0c4]/80 bg-gradient-to-b from-[#ffffff] via-[#f0ece0] to-[#e8dcc8] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.15),inset_2px_-2px_8px_rgb(255_255_255/0.6)]"
@@ -185,7 +185,13 @@ const draughtsColors = (color: string) =>
 const CHESS_GLYPH = "text-[clamp(1.6rem,7.5vw,3.6rem)] leading-none text-zinc-900 drop-shadow-[0_1px_0_rgb(255_255_255/0.25)]";
 
 function renderDraughtsGhost(piece: { color: string; king: boolean }) {
-  return <span className={`${DRAUGHTS_DISC} ${draughtsColors(piece.color)}`}>{piece.king ? <Crown className="size-1/2" /> : null}</span>;
+  return (
+    <span className="piece-container">
+      <span className={`${DRAUGHTS_DISC} ${draughtsColors(piece.color)}`}>
+        {piece.king ? <Crown className="size-1/2" /> : null}
+      </span>
+    </span>
+  );
 }
 
 function renderChessGhost(color: "w" | "b", type: string) {
@@ -1443,7 +1449,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         type="button"
         disabled={!socketConnected || pendingAction}
         onClick={resignMatch}
-        className={`${toolbarButton} text-danger hover:bg-danger/10`}
+        className={`${toolbarButton} table-wood-btn text-xs font-bold border-none text-[#2B1A10]`}
       >
         <Flag className="size-5" />
         Abandon
@@ -1453,7 +1459,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
         disabled={!socketConnected || pendingAction || leavingMatch}
         onClick={leaveMatch}
         title="Quitter la salle (60 s pour revenir)"
-        className={`${toolbarButton} text-ink-soft hover:bg-surface-2`}
+        className={`${toolbarButton} table-wood-btn text-xs font-bold border-none text-[#2B1A10]`}
       >
         <LogOut className="size-5" />
         {leavingMatch ? "…" : "Quitter"}
@@ -1742,7 +1748,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   };
 
   return (
-    <div data-game-room className="game-no-select grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div data-game-room className="table-wood game-no-select grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       {/* ── Colonne plateau ───────────────────────────────────────── */}
       <section className="flex min-h-[calc(100dvh-4.75rem-env(safe-area-inset-top))] min-w-0 flex-col items-center gap-1.5 animate-fade-in sm:gap-2 lg:min-h-0">
         {/* Mobile : bandeau d'informations sur une ligne + coups en défilement horizontal. */}
@@ -1802,7 +1808,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                   <span
                     key={i}
                     className={`relative size-5 rounded-full border border-line shadow-sm flex items-center justify-center ${
-                      p.color === "w" ? "bg-[#f1ece0] text-zinc-700 border-[#cfc9b6]" : "bg-[#2b241f] text-amber-200 border-[#14100d]"
+                      p.color === "w" ? "bg-[#E8EBC4] text-[#2B1A10] border-[#2B1A10]" : "bg-[#333333] text-[#F7EFE3] border-[#333333]"
                     }`}
                   >
                     {p.king ? <Crown className="size-[60%]" /> : "●"}
@@ -1824,7 +1830,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
             <button
               type="button"
               onClick={exitBoardFullscreen}
-              className="absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 text-sm text-ink shadow-lg"
+              className="table-wood-btn absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex items-center gap-2 rounded-xl px-2.5 text-xs"
               aria-label="Quitter le plein écran du plateau"
             >
               <Minimize2 className="size-4" />
@@ -1846,10 +1852,12 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           )}
           <div
             ref={boardZoneRef}
-            className={`board-touch-zone relative grid aspect-square w-full overflow-hidden p-2 sm:p-3 lg:p-4 rounded-xl border-[4px] border-black/40 shadow-[0_30px_80px_-24px_rgb(0_0_0/0.9)] sm:rounded-xl sm:border-[6px] ${boardFullscreen ? "board-fullscreen-board" : ""}`}
+            className={`board-touch-zone relative grid touch-none select-none overflow-hidden p-1 sm:p-1.5 table-wood-board-wrap table-wood-board bg-thot-board-bg ${boardFullscreen ? "fixed inset-0 z-[50] p-2" : ""}`}
             style={{
+              "--board-cols": match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10,
               gridTemplateColumns: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
-            }}
+              gridTemplateRows: `repeat(${match.gameType === "CHESS" ? 8 : draughtsPosition?.board.length ?? 10}, minmax(0, 1fr))`,
+            } as React.CSSProperties}
           >
             {match.gameType === "CHESS" && chessGame &&
               Array.from({ length: 64 }, (_, index) => {
@@ -1884,7 +1892,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                     }}
                     className={[
                       "board-square relative flex aspect-square items-center justify-center touch-none select-none focus:z-10 focus:outline-none",
-                      light ? "bg-board-light" : "bg-board-dark",
+                      light ? "table-wood-square-light" : "table-wood-square-dark",
                       isSelected ? "is-selected" : "",
                       isLast ? "is-last-move" : "",
                       isCheckKing ? "is-check" : "",
@@ -1955,10 +1963,10 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                         if (!consumeClick() && playable) selectDraughtsSquare(coordinate);
                       }}
                       className={[
-                        "board-square relative flex aspect-square items-center justify-center touch-none select-none focus:z-10 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-accent",
-                        playable ? "bg-board-dark" : "bg-board-light",
-                        selected ? "ring-4 ring-inset ring-accent-strong" : "",
-                        isLastSquare(key) ? "after:absolute after:inset-0 after:bg-[rgb(155_199_0/0.38)]" : "",
+                        "board-square relative flex aspect-square items-center justify-center touch-none select-none focus:z-10 focus:outline-none",
+                        playable ? "table-wood-square-dark" : "table-wood-square-light",
+                        selected ? "is-selected" : "",
+                        isLastSquare(key) ? "is-last-move" : "",
                       ].join(" ")}
                     >
                       {playable && (
@@ -1969,24 +1977,26 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                       {boardPrefs.legalMoves && isDestination && (
                         <span aria-hidden="true" className="absolute z-[1] size-[30%] rounded-full bg-accent-strong/70" />
                       )}
-                      {piece && !motion.isHidden(key) && (
-                        <span
-                          key={motion.promotionKey === key ? `promo${lastMoveMotion?.moveId ?? plyCount}` : "p"}
-                          className="relative z-[2] w-full h-full flex items-center justify-center overflow-hidden"
-                        >
-                          <span
-                            className={[
-                              DRAUGHTS_DISC,
-                              draughtsColors(piece.color),
-                              "piece-base piece-disc",
-                              selected ? "piece-selected" : "",
-                              boardPrefs.legalMoves && canMoveFrom && !selected ? "ring-2 ring-accent/60" : "",
-                            ].join(" ")}
-                          >
-                            {piece.king ? <Crown className={`size-1/2 ${motion.promotionKey === key ? "crown-appear" : ""}`} /> : null}
-                          </span>
-                        </span>
-                      )}
+                       {piece && !motion.isHidden(key) && (
+                         <span
+                           key={motion.promotionKey === key ? `promo${lastMoveMotion?.moveId ?? plyCount}` : "p"}
+                           className="relative z-[2] w-full h-full flex items-center justify-center overflow-hidden"
+                         >
+                           <span className="piece-container">
+                             <span
+                               className={[
+                                 DRAUGHTS_DISC,
+                                 draughtsColors(piece.color),
+                                 "piece-base piece-disc",
+                                 selected ? "piece-selected" : "",
+                                 boardPrefs.legalMoves && canMoveFrom && !selected ? "ring-2 ring-accent/60" : "",
+                               ].join(" ")}
+                             >
+                               {piece.king ? <Crown className={`size-1/2 ${motion.promotionKey === key ? "crown-appear" : ""}`} /> : null}
+                             </span>
+                           </span>
+                         </span>
+                       )}
                     </button>
                   );
                 }),
@@ -2013,7 +2023,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
                   <span
                     key={i}
                     className={`relative size-5 rounded-full border border-line shadow-sm flex items-center justify-center ${
-                      p.color === "w" ? "bg-[#f1ece0] text-zinc-700 border-[#cfc9b6]" : "bg-[#2b241f] text-amber-200 border-[#14100d]"
+                      p.color === "w" ? "bg-[#E8EBC4] text-[#2B1A10] border-[#2B1A10]" : "bg-[#333333] text-[#F7EFE3] border-[#333333]"
                     }`}
                   >
                     {p.king ? <Crown className="size-[60%]" /> : "●"}

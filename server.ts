@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { createServer } from "node:http";
 import { execSync } from "node:child_process";
 import { networkInterfaces } from "node:os";
@@ -60,27 +61,42 @@ async function ensureDatabase(): Promise<void> {
     `SELECT COUNT(*)::int AS count FROM pg_constraint WHERE conname = 'OpponentScore_playerAId_playerBId_gameType_key'`,
   );
   if ((constraintExists[0]?.count ?? 0) === 0) {
-    await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD CONSTRAINT "OpponentScore_playerAId_playerBId_gameType_key" UNIQUE ("playerAId", "playerBId", "gameType")`);
+    try {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "OpponentScore" ADD CONSTRAINT "OpponentScore_playerAId_playerBId_gameType_key" UNIQUE ("playerAId", "playerBId", "gameType")`);
+    } catch (error) {
+      // La contrainte a pu être créée entre-temps (ex: par db push concurrent)
+      // Prisma wrappe l'erreur PostgreSQL 42P07 (duplicate_object) en P2010
+      const pgError = error as { code?: string; meta?: { code?: string } } | undefined;
+      const isDuplicate = pgError?.code === "P2010" && pgError?.meta?.code === "42P07";
+      if (!isDuplicate) throw error;
+    }
   }
 }
 
 async function main(): Promise<void> {
-  // Régénère automatiquement le client Prisma après un git pull (schéma modifié).
-  try {
-    execSync("npx prisma generate", { stdio: "inherit", cwd: process.cwd() });
-  } catch (error) {
-    console.warn("Impossible de régénérer le client Prisma au démarrage :", error);
-  }
-
-  // Production : appliquer les migrations Prisma en attente avant de servir.
-  // Sans cela, la base de production peut rester en retard sur le schéma
-  // livré (colonnes/types manquants → créations de parties en échec).
-  // Désactivable explicitement via THOT_SKIP_MIGRATE_DEPLOY=1.
-  if (!dev && process.env.THOT_SKIP_MIGRATE_DEPLOY !== "1") {
+  // En développement, le build (npm run build) a déjà généré le client Prisma.
+  // On évite "npx prisma generate" au démarrage car il échoue sur Windows
+  // (verrouillage fichier query_engine-windows.dll.node par l'antivirus/FS).
+  // En production, la génération a eu lieu au build.
+  if (!dev) {
+    // Production : appliquer les migrations Prisma en attente avant de servir.
+    // Sans cela, la base de production peut rester en retard sur le schéma
+    // livré (colonnes/types manquants → créations de parties en échec).
+    // Désactivable explicitement via THOT_SKIP_MIGRATE_DEPLOY=1.
+    if (process.env.THOT_SKIP_MIGRATE_DEPLOY !== "1") {
+      try {
+        execSync("npx prisma migrate deploy", { stdio: "inherit", cwd: process.cwd() });
+      } catch (error) {
+        console.warn("Migrations Prisma non appliquées au démarrage :", error);
+      }
+    }
+  } else {
+    // Développement : synchroniser le schéma (db push) au lieu de migrate deploy,
+    // car la base de dev peut être recréée à tout moment.
     try {
-      execSync("npx prisma migrate deploy", { stdio: "inherit", cwd: process.cwd() });
+      execSync("npx prisma db push --accept-data-loss", { stdio: "inherit", cwd: process.cwd() });
     } catch (error) {
-      console.warn("Migrations Prisma non appliquées au démarrage :", error);
+      console.warn("Synchronisation schéma Prisma (db push) échouée :", error);
     }
   }
 

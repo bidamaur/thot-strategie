@@ -232,14 +232,25 @@ export function SpectatorClient({ matchId }: { matchId: string }) {
                 draughtsPosition.board.flatMap((rowPieces, row) =>
                   rowPieces.map((piece, col) => {
                     const playable = (row + col) % 2 === 1;
+                    const discClass = piece
+                      ? `relative flex items-center justify-center overflow-hidden size-[92%] rounded-full border-3 shadow-[0_4px_12px_rgb(0_0_0/0.55)] ${
+                          piece.color === "w"
+                            ? "border-[#d4d0c4]/80 bg-gradient-to-b from-[#ffffff] via-[#f0ece0] to-[#e8dcc8] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.15),inset_2px_-2px_8px_rgb(255_255_255/0.6)]"
+                            : "border-[#1a1a1a]/80 bg-gradient-to-b from-[#3a3a3a] via-[#1a1a1a] to-[#000000] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.6),inset_2px_-2px_8px_rgb(255_255_255/0.15)]"
+                        }`
+                      : "";
                     return (
                       <div
                         key={`${row}-${col}`}
                         className={`board-square flex aspect-square items-center justify-center ${playable ? "bg-board-dark" : "bg-board-light"}`}
                       >
                         {piece && (
-                          <span className={`relative z-[2] flex items-center justify-center overflow-hidden size-[92%] rounded-full border-3 shadow-[0_4px_12px_rgb(0_0_0/0.55)] ${piece.color === "w" ? "border-[#d4d0c4]/80 bg-gradient-to-b from-[#ffffff] via-[#f0ece0] to-[#e8dcc8] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.15),inset_2px_-2px_8px_rgb(255_255_255/0.6)]" : "border-[#1a1a1a]/80 bg-gradient-to-b from-[#3a3a3a] via-[#1a1a1a] to-[#000000] shadow-[inset_0_-2px_6px_rgb(0_0_0/0.6),inset_2px_-2px_8px_rgb(255_255_255/0.15)]"}`}>
-                            {piece.king && <Crown className="size-1/2" />}
+                          <span className="relative z-[2] w-full h-full flex items-center justify-center overflow-hidden">
+                            <span className="piece-container">
+                              <span className={discClass}>
+                                {piece.king && <Crown className="size-1/2" />}
+                              </span>
+                            </span>
                           </span>
                         )}
                       </div>

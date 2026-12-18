@@ -54,6 +54,20 @@
   --board-dark: #b07a45;
   --board-frame: #5b3a1f;
 
+  /* Thème bois acajou des tables de jeu (mobile-first, n'impacte pas le dashboard) */
+  --thot-board-bg: #3B1712;
+  --thot-board-frame: #A9714B;
+  --thot-board-light: #D9B98C;
+  --thot-board-dark: #8B4E37;
+  --thot-pion-light: #E8EBC4;
+  --thot-pion-dark: #333333;
+  --thot-accent-gold: #D6AE55;
+  --thot-panel: #2A1B12;
+  --thot-panel-2: #33241A;
+  --thot-text-cream: #E8EBC4;
+  --thot-text-soft: #C9BFA5;
+  --thot-border: rgb(169 113 75 / 0.45);
+
   --focus: #D6AE55;
   color-scheme: dark;
 }
@@ -96,6 +110,21 @@
   --focus: #85611A;
   color-scheme: light;
   scrollbar-color: #C9BFA5 transparent;
+
+  /* Thème bois acajou des tables de jeu (panneaux s'adaptent au mode clair,
+   * le plateau et ses textes conservent leurs teintes bois dans les deux thèmes) */
+  --thot-board-bg: #3B1712;
+  --thot-board-frame: #A9714B;
+  --thot-board-light: #D9B98C;
+  --thot-board-dark: #8B4E37;
+  --thot-pion-light: #E8EBC4;
+  --thot-pion-dark: #333333;
+  --thot-accent-gold: #D6AE55;
+  --thot-panel: #E8DCC4;
+  --thot-panel-2: #F0E9DA;
+  --thot-text-cream: #E8EBC4;
+  --thot-text-soft: #C9BFA5;
+  --thot-border: rgb(91 74 62 / 0.35);
 
   /* Ombres douces sur fond clair */
   --shadow-soft: 0 1px 2px rgb(22 35 58 / 0.06), 0 6px 16px -6px rgb(22 35 58 / 0.12);
@@ -458,8 +487,134 @@ body {
   width: min(calc(100vw - 1rem), calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 4.75rem));
 }
 
-body:has([data-game-room]) {
-  padding-bottom: 0;
+/* ==========================================================================
+   MOBILE FIRST : Priorité au plateau de jeu
+   Sur mobile, on réduit l'en-tête, les pièces capturées, le chat, etc.
+   pour laisser un maximum de place au plateau.
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  /* En-tête compact */
+  .game-header-mobile {
+    padding: 0.5rem 0.75rem;
+  }
+  .game-header-mobile .game-title {
+    font-size: 1.125rem;
+    line-height: 1.3;
+  }
+  .game-header-mobile .game-subtitle {
+    font-size: 0.75rem;
+  }
+
+  /* Section plateau : marges réduites, pas de max-width contraignant */
+  .game-board-section-mobile {
+    padding: 0.5rem;
+  }
+  .game-board-section-mobile .board-fit {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* Pièces capturées : très compactes ou masquées */
+  .captured-pieces-mobile {
+    display: flex;
+    gap: 0.125rem;
+    padding: 0.25rem 0;
+  }
+  .captured-pieces-mobile .piece {
+    width: 1.25rem;
+    height: 1.25rem;
+    font-size: 0.625rem;
+  }
+
+  /* Chat : hauteur réduite, masqué par défaut */
+  .chat-panel-mobile {
+    max-height: 120px;
+  }
+
+  /* Boutons d'action : compacts */
+  .game-actions-mobile {
+    gap: 0.375rem;
+  }
+  .game-actions-mobile button {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
+  }
+  .game-actions-mobile button span {
+    display: none;
+  }
+
+  /* CTA principal : plein largeur, bien visible */
+  .cta-find-opponent {
+    width: 100%;
+    padding: 1rem 1.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+    border-radius: 1rem;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
+    color: var(--accent-ink);
+    box-shadow: 0 4px 14px rgb(8 127 101 / 0.4);
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+  }
+  .cta-find-opponent:active {
+    transform: scale(0.98);
+    box-shadow: 0 2px 8px rgb(8 127 101 / 0.3);
+  }
+}
+
+/* Sur très petits écrans (iPhone SE, 375px) : encore plus compact */
+@media (max-width: 380px) {
+  .game-header-mobile .game-title { font-size: 1rem; }
+  .game-board-section-mobile { padding: 0.375rem; }
+  .cta-find-opponent { padding: 0.875rem 1rem; font-size: 0.9375rem; }
+}
+
+/* ==========================================================================
+   ONLINE MATCH : ajustements mobile
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .online-match-header {
+    padding: 0.5rem;
+    gap: 0.5rem;
+  }
+  .online-match-header .player-info {
+    gap: 0.375rem;
+  }
+  .online-match-header .player-avatar {
+    width: 2rem;
+    height: 2rem;
+  }
+  .online-match-header .player-name { font-size: 0.8125rem; }
+  .online-match-header .player-rating { font-size: 0.6875rem; }
+
+  /* Pièces capturées très compactes */
+  .online-captured-mobile {
+    gap: 0.125rem;
+    padding: 0.25rem 0;
+  }
+  .online-captured-mobile .piece {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  /* Chat réduit */
+  .online-chat-mobile {
+    max-height: 100px;
+    padding: 0.375rem;
+  }
+
+  /* Boutons CTA en bas d'écran */
+  .online-actions-bar {
+    position: sticky;
+    bottom: 0;
+    padding: 0.5rem;
+    background: linear-gradient(to top, var(--canvas) 0%, transparent 100%);
+    z-index: 50;
+  }
+  .online-actions-bar .cta-find-opponent {
+    width: 100%;
+  }
 }
 
 .scrollbar-none {
@@ -553,12 +708,32 @@ html[data-board-coords="off"] .board-coord { display: none; }
   box-sizing: border-box;
 }
 
+/* Conteneur de pièce : s'assure que la pièce ne déborde jamais de sa case,
+   même avec border, shadow, transform. */
+.piece-container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
 /* Empêche toute débordement de pièce sur mobile (sans écraser la taille
    déclarée par le composant : largeur/hauteur inline ou attributs SVG) */
 .board-square svg,
 .board-square span[role="img"] {
   max-width: 100%;
   max-height: 100%;
+}
+
+/* Forçage supplémentaire pour les disques de dames (inline styles inline-block) */
+.piece-disc,
+.piece-disc * {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  box-sizing: border-box;
 }
 .board-square.is-selected::after {
   content: "";
@@ -728,3 +903,204 @@ button, a, [role="button"], .btn { -webkit-tap-highlight-color: transparent; }
 }
 
 html[data-board-coords="off"] .board-coord { display: none; }
+
+/* ════════════════════════════════════════════════════════════════════════════════════
+ * Tables de jeu — thème bois acajou (mobile-first)
+ * Ne s'applique qu'aux composants qui ajoutent .table-wood ; le dashboard est inchangé.
+ * ════════════════════════════════════════════════════════════════════════════════════ */
+
+.table-wood {
+  background: var(--thot-board-bg);
+  color: var(--thot-text-cream);
+  --canvas: var(--thot-board-bg);
+  --canvas-raised: var(--thot-panel);
+  --surface: var(--thot-panel);
+  --surface-2: var(--thot-panel-2);
+  --surface-3: var(--thot-panel-2);
+  --surface-4: var(--thot-panel-2);
+  --line: var(--thot-border);
+  --line-strong: var(--thot-border);
+  --line-accent: var(--thot-accent-gold);
+  --ink: var(--thot-text-cream);
+  --ink-soft: var(--thot-text-soft);
+  --ink-muted: var(--thot-text-soft);
+  --ink-faint: var(--thot-text-soft);
+  --accent: var(--thot-accent-gold);
+  --accent-strong: var(--thot-accent-gold);
+  --accent-ink: var(--thot-text-cream);
+  --accent-glow: rgba(214, 174, 85, 0.18);
+  --gold: var(--thot-accent-gold);
+  --danger: #C64B50;
+  --info: #C9BFA5;
+  --money: var(--thot-accent-gold);
+  --success: var(--thot-accent-gold);
+  --focus: var(--thot-accent-gold);
+}
+.table-wood a,
+.table-wood button,
+.table-wood .text-accent { color: var(--thot-accent-gold); }
+.table-wood .text-ink-muted,
+.table-wood .text-ink-soft,
+.table-wood .text-white\/40,
+.table-wood .text-white\/45,
+.table-wood .text-white\/65,
+.table-wood .text-white\/75,
+.table-wood .text-white\/85,
+.table-wood .text-white\/30 { color: var(--thot-text-soft) !important; }
+.table-wood .border-white\/10,
+.table-wood .border-white\/\[0\.02\],
+.table-wood .border-white\/\[0\.035\],
+.table-wood .border-white\/\[0\.04\],
+.table-wood .border-white\/\[0\.08\],
+.table-wood .border-white\/65 { border-color: var(--thot-border) !important; }
+.table-wood .bg-white\/\[0\.02\],
+.table-wood .bg-white\/\[0\.035\],
+.table-wood .bg-white\/\[0\.04\],
+.table-wood .bg-white\/\[0\.06\],
+.table-wood .bg-white\/\[0\.08\],
+.table-wood .bg-white\/40,
+.table-wood .bg-white\/65 { background: rgba(51, 36, 26, 0.55) !important; }
+.table-wood .bg-emerald-200\/70,
+.table-wood .bg-emerald-200\/25,
+.table-wood .bg-emerald-200\/\[0\.05\],
+.table-wood .bg-emerald-200\/20,
+.table-wood .bg-emerald-300\/10,
+.table-wood .bg-emerald-300 { background: rgba(217, 185, 140, 0.18) !important; }
+.table-wood .bg-amber-200\/10,
+.table-wood .bg-amber-200\/\[0\.035\],
+.table-wood .bg-amber-200\/20 { background: rgba(214, 174, 85, 0.14) !important; }
+.table-wood .bg-black\/30,
+.table-wood .bg-black\/40,
+.table-wood .shadow-black\/30,
+.table-wood .shadow-black\/80,
+.table-wood .shadow-black\/60 { box-shadow: none !important; }
+
+/* Panneaux brun foncé */
+.table-wood-panel {
+  background: var(--thot-panel);
+  border-color: var(--thot-border);
+  color: var(--thot-text-cream);
+}
+.table-wood-panel-2 { background: var(--thot-panel-2); }
+
+/* Cadre de plateau */
+.table-wood-frame {
+  border: 6px solid var(--thot-board-frame);
+  outline: 3px solid rgba(0,0,0,0.35);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 14px rgba(0,0,0,0.55), 0 10px 30px rgba(0,0,0,0.45);
+}
+
+/* Cases */
+.table-wood-square-light { background: var(--thot-board-light) !important; color: #2B1A10; }
+.table-wood-square-dark { background: var(--thot-board-dark) !important; color: #F7EFE3; }
+.table-wood-square-light .board-coord,
+.table-wood-square-dark .board-coord { color: inherit; opacity: 0.85; }
+
+/* Sélection / indications (dorées et visibles sur bois) */
+.is-selected,
+.table-wood .is-selected { box-shadow: inset 0 0 0 3px var(--thot-accent-gold); }
+.is-last-move,
+.table-wood .is-last-move { box-shadow: inset 0 0 0 2px rgba(214, 174, 85, 0.55); }
+.is-check,
+.table-wood .is-check { box-shadow: inset 0 0 0 3px #C64B50; }
+.is-capture,
+.table-wood .is-capture { box-shadow: inset 0 0 0 2px var(--thot-accent-gold); }
+.is-legal-move,
+.table-wood .is-legal-move { position: relative; }
+.is-legal-move::after,
+.table-wood .is-legal-move::after {
+  content: "";
+  position: absolute; inset: 50%; width: 22%; height: 22%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%; background: var(--thot-accent-gold); opacity: 0.85;
+}
+
+/* Pions dames — relief avec anneau central et ombre */
+.table-wood-piece-light {
+  background: radial-gradient(circle at 35% 35%, #FFFFFF, var(--thot-pion-light));
+  border: 3px solid #FFFFFF;
+  border-radius: 50%;
+  width: 88%;
+  height: 88%;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.55), inset 0 1px 2px rgba(255,255,255,0.7),
+              inset 0 -2px 4px rgba(0,0,0,0.35);
+  color: #2B1A10;
+}
+.table-wood-piece-dark {
+  background: radial-gradient(circle at 35% 35%, #5A5A5A, var(--thot-pion-dark));
+  border: 3px solid #333333;
+  border-radius: 50%;
+  width: 88%;
+  height: 88%;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.7), inset 0 1px 2px rgba(255,255,255,0.25),
+              inset 0 -2px 4px rgba(0,0,0,0.55);
+  color: #F7EFE3;
+}
+.table-wood-piece-light .size-1\/2 { fill: #2B1A10; }
+.table-wood-piece-dark .size-1\/2 { fill: #F7EFE3; }
+
+/* Boutons dorés */
+.table-wood-btn {
+  background: linear-gradient(135deg, var(--thot-accent-gold), #B98A35);
+  color: #2B1A10;
+  border: none;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 10px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+}
+.table-wood-btn:active { transform: scale(0.97); }
+
+/* Disposition mobile : plateau carré et entier, jamais coupé */
+.table-wood-board-wrap {
+  position: relative;
+  overflow: hidden;
+}
+.table-wood-board {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(var(--board-cols, 8), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--board-cols, 8), minmax(0, 1fr));
+  gap: 0;
+}
+@supports not (aspect-ratio: 1 / 1) {
+  .table-wood-board { height: 100vw; max-height: 90dvh; }
+}
+.table-wood-square {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+/* Repli flex gap (iOS < 14.1) : utiliser margin sur les enfants quand gap manque */
+.no-flexgap .flex-gap-fallback > * { margin: 0.25rem; }
+.no-flexgap .flex-gap-fallback > *:first-child { margin-left: 0; }
+.no-flexgap .flex-gap-fallback > *:last-child { margin-right: 0; }
+
+/* Boutons d'action collés en bas (mobile) */
+.table-wood-actions-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 40;
+  padding: 0.5rem env(safe-area-inset-right) 0.75rem env(safe-area-inset-bottom)
+    0.5rem env(safe-area-inset-left);
+  background: linear-gradient(to top, var(--thot-panel), transparent 60%);
+  backdrop-blur: 6px;
+  border-top: 1px solid var(--thot-border);
+}
+
+/* Safe-area pour le corps de la table */
+.table-wood-safe {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}

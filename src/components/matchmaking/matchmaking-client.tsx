@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createGameSocket } from "@/lib/socket";
 import type {
@@ -64,6 +64,8 @@ function uniqueLocations(
 
 export function MatchmakingClient() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const autoJoin = searchParams.get("autoJoin") === "true";
   const socketRef = useRef<ReturnType<typeof createGameSocket> | null>(null);
   const matchmakingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queuePayloadRef = useRef<JoinQueuePayload | null>(null);
@@ -212,6 +214,16 @@ export function MatchmakingClient() {
       controller.abort();
     };
   }, [loadAttempt]);
+
+  // Auto-join queue when arriving via ?autoJoin=true (from dashboard CTA)
+  useEffect(() => {
+    if (!autoJoin || loading || searching || !playerId) return;
+    // Small delay to ensure UI is ready
+    const timer = setTimeout(() => {
+      beginSearch();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [autoJoin, loading, searching, playerId]);
 
   useEffect(
     () => () => {

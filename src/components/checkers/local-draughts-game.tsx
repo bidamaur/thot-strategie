@@ -65,14 +65,16 @@ interface LastMove {
 }
 
 // Apparence des pions : identique sur le plateau et dans le calque d'animation.
-const pieceClasses = (color: string) =>
-  `flex size-[90%] items-center justify-center rounded-full border-[3px] shadow-lg sm:border-4 ${
-    color === "w" ? "border-[#ffffff] bg-[#ffffff] shadow-black/30" : "border-[#000000] bg-[#000000] shadow-black/60"
-  }`;
 const crownClasses = (color: string) => (color === "w" ? "size-1/2 text-black" : "size-1/2 text-white");
 
 function renderPieceGhost(piece: { color: string; king: boolean }) {
-  return <span className={pieceClasses(piece.color)}>{piece.king && <Crown className={crownClasses(piece.color)} />}</span>;
+  return (
+    <span className="piece-container">
+      <span className={piece.color === "w" ? "table-wood-piece-light" : "table-wood-piece-dark"}>
+        {piece.king && <Crown className={crownClasses(piece.color)} />}
+      </span>
+    </span>
+  );
 }
 
 function squareKey(square: DraughtsCoordinate): string {
@@ -378,6 +380,7 @@ export function LocalDraughtsGame({
   }, [boardFullscreenElement]);
 
   const boardSize = position.board.length;
+  const tableWoodBoardCls = "table-wood-board-wrap table-wood-board bg-thot-board-bg";
   const motionCandidate = useMemo(
     () => {
       if (skipNextMotionRef.current) {
@@ -408,25 +411,34 @@ export function LocalDraughtsGame({
     }),
   );
   return (
-    <main className="game-no-select relative min-h-screen overflow-hidden bg-canvas text-ink">
-      <div className="pointer-events-none absolute -left-40 top-[-18rem] h-[38rem] w-[38rem] rounded-full bg-emerald-500/10 blur-[130px]" />
-      <div className="relative mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 pb-10 sm:px-8">
-        <header className="flex items-center justify-between border-b border-white/10 py-5">
-          <Link href="/" className="flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-2xl border border-emerald-300/20 bg-emerald-400/10 text-emerald-200">
-              <Swords size={21} />
-            </span>
-            <span className="text-sm font-bold tracking-[0.18em]">
-              THOT <span className="text-emerald-300">STRATÉGIE</span>
-            </span>
-          </Link>
+    <main className="table-wood table-wood-safe game-no-select relative min-h-[100dvh] overflow-hidden">
+      <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-none flex-col px-2 sm:px-3 pb-2">
+        <header className="table-wood-panel px-3 py-2 flex items-center justify-between gap-2 z-10 border-b border-thot-border">
           <Link
             href="/match/ia"
-            className="inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-sm text-white/65 transition hover:text-white"
+            className="table-wood-btn flex items-center gap-2 px-3 py-1.5 text-xs font-bold"
           >
-            <ArrowLeft size={16} />
-            Choisir un jeu
+            <ArrowLeft size={14} /> Retour
           </Link>
+          <div className="flex-1 items-center justify-center gap-1 text-center sm:hidden md:hidden">
+            <p className="text-[10px] font-semibold tracking-[0.15em] text-thot-text-soft">
+              DAMES CONTRE LA MACHINE
+            </p>
+            <p className="text-xs font-semibold leading-tight">
+              Dames{" "}
+              <span className="font-serif font-normal italic text-thot-accent-gold">
+                {initialVariant === "ENGLISH" ? "anglaises · 8×8" : "internationales · 10×10"}
+              </span>
+            </p>
+          </div>
+          <button
+            type="button"
+            className="table-wood-btn px-3 py-1.5 text-xs font-bold"
+            aria-label="Menu"
+            title="Menu"
+          >
+            ☰
+          </button>
         </header>
 
         <section className="flex-1 py-8 sm:py-10">
@@ -515,7 +527,7 @@ export function LocalDraughtsGame({
                   <button
                     type="button"
                     onClick={exitBoardFullscreen}
-                    className="absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-sm text-white shadow-lg"
+                    className="table-wood-btn absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex items-center gap-2 rounded-xl px-2.5 text-xs"
                     aria-label="Quitter le plein écran du plateau"
                   >
                     <Minimize2 className="size-4" />
@@ -527,10 +539,12 @@ export function LocalDraughtsGame({
                     boardZoneRef(el);
                     setBoardFullscreenElement(el);
                   }}
-                  className={`board-touch-zone relative grid touch-none select-none overflow-hidden aspect-square w-full max-w-full p-2 sm:p-3 lg:p-4 rounded-xl border-[3px] border-black/30 shadow-[0_24px_60px_-28px_rgb(0_0_0/0.8)] sm:border-[6px] ${boardFullscreen ? "board-fullscreen-board" : ""}`}
+                  className={`board-touch-zone relative grid touch-none select-none overflow-hidden p-1 sm:p-1.5 ${tableWoodBoardCls} ${boardFullscreen ? "fixed inset-0 z-[50] bg-thot-board-bg p-2" : ""}`}
                   style={{
+                    "--board-cols": boardSize,
                     gridTemplateColumns: `repeat(${boardSize}, minmax(0, 1fr))`,
-                  }}
+                    gridTemplateRows: `repeat(${boardSize}, minmax(0, 1fr))`,
+                  } as React.CSSProperties}
                 >
                 {position.board.flatMap((_, displayRow) =>
                   position.board[displayRow].map((__, displayCol) => {
@@ -575,11 +589,11 @@ export function LocalDraughtsGame({
                           if (playable) selectSquare(coordinate);
                         }}
                         className={[
-                          "relative flex aspect-square items-center justify-center focus:z-10 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-emerald-300",
-                          playable ? "bg-board-dark" : "bg-board-light",
+                          "relative flex aspect-square items-center justify-center focus:z-10 focus:outline-none",
+                          playable ? "table-wood-square-dark" : "table-wood-square-light",
                           playable && isHumanTurn ? "cursor-grab active:cursor-grabbing" : "",
-                          selected ? "ring-4 ring-inset ring-emerald-300" : "",
-                          isLastMove ? "after:absolute after:inset-0 after:bg-amber-300/25" : "",
+                          selected ? "is-selected" : "",
+                          isLastMove ? "is-last-move" : "",
                         ].join(" ")}
                       >
                         {isDestination && (
@@ -594,10 +608,12 @@ export function LocalDraughtsGame({
                             aria-hidden="true"
                             className={`absolute inset-0 z-[2] flex items-center justify-center ${isDragging ? "opacity-0" : ""}`}
                           >
-                            <span className={`piece-base piece-disc ${pieceClasses(piece.color)} ${selected ? "piece-selected" : ""}`}>
-                              {piece.king && (
-                                <Crown className={`${crownClasses(piece.color)} ${motion.promotionKey === key ? "crown-appear" : ""}`} />
-                              )}
+                            <span className="piece-container">
+                              <span className={`piece-base piece-disc ${piece.color === "w" ? "table-wood-piece-light" : "table-wood-piece-dark"} ${selected ? "piece-selected" : ""}`}>
+                                {piece.king && (
+                                  <Crown className={`${crownClasses(piece.color)} ${motion.promotionKey === key ? "crown-appear" : ""}`} />
+                                )}
+                              </span>
                             </span>
                           </span>
                         )}
@@ -625,11 +641,11 @@ export function LocalDraughtsGame({
                 }`}
               >
                 <span className="flex size-10 items-center justify-center rounded-xl bg-white/[0.08]">
-                  <span
-                    className={`size-6 rounded-full border-[3px] ${
-                      humanColor === "w" ? "border-[#ffffff] bg-[#ffffff]" : "border-[#000000] bg-[#000000]"
-                    }`}
-                  />
+                    <span
+                      className={`size-6 rounded-full border-[3px] ${
+                        humanColor === "w" ? "border-[#FFFFFF] bg-[#FFFFFF]" : "border-[#333333] bg-[#333333]"
+                      }`}
+                    />
                 </span>
                 <div>
                   <p className="text-sm font-semibold">Vous</p>

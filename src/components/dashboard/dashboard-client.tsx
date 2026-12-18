@@ -13,6 +13,7 @@ import {
   Flame,
   LoaderCircle,
   Medal,
+  Search,
   Sparkles,
   Swords,
   Trophy,
@@ -492,6 +493,20 @@ export function DashboardClient() {
               aria-hidden
             />
           </Link>
+
+          {/* CTA principal : recherche rapide avec préférences utilisateur */}
+          {profile && (
+            <button
+              type="button"
+              onClick={() => window.location.href = "/match/en-ligne?autoJoin=true"}
+              className="cta-find-opponent w-full sm:w-auto flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-gradient-to-r from-accent to-accent-strong text-accent-ink font-semibold text-lg shadow-lg shadow-accent/40 transition hover:from-accent-strong hover:to-accent hover:shadow-accent/50 focus:outline-none focus:ring-4 focus:ring-accent/30"
+              aria-label="Rechercher un adversaire maintenant"
+            >
+              <Search size={20} aria-hidden />
+              <span className="hidden sm:inline">Rechercher un adversaire</span>
+              <span className="sm:hidden">Jouer</span>
+            </button>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-3">
             {playCards.map(({ href, icon: Icon, title, text, iconCls }) => (
