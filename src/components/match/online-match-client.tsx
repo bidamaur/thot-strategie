@@ -43,8 +43,8 @@ import { OpponentProfileModal } from "@/components/match/opponent-profile-modal"
 import { DragGhost } from "@/components/games/drag-ghost";
 import { ChessPieceSVG } from "@/components/chess/chess-piece-svg";
 import { useBoardTouchGuard } from "@/components/games/use-board-touch-guard";
-import { animationMs } from "@/lib/board-prefs";
-import { useBoardPrefs } from "@/lib/client/board-prefs-store";
+import { animationMs, type BoardPrefs } from "@/lib/board-prefs";
+import { useBoardPrefs, updateBoardPrefs } from "@/lib/client/board-prefs-store";
 import { useVisualViewport } from "@/lib/client/use-visual-viewport";
 import { type ChatEntry, mergeChatHistory, mergeChatMessage, newClientId, optimisticEntry } from "@/lib/client/chat-messages";
 import { useBoardPointerDrag } from "@/components/games/use-board-pointer-drag";
@@ -227,6 +227,41 @@ function replayDraughts(
   }
 }
 
+function SettingsModal({
+  prefs,
+  onClose,
+  onConfirm,
+}: {
+  prefs: BoardPrefs;
+  onClose: () => void;
+  onConfirm: (prefs: BoardPrefs) => void;
+}) {
+  const [localPrefs, setLocalPrefs] = useState<BoardPrefs>(prefs);
+  const [hasChanges, setHasChanges] = useState(false);
+
+  const handleChange = (patch: Partial<BoardPrefs>) => {
+    setLocalPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      setHasChanges(JSON.stringify(next) !== JSON.stringify(prefs));
+      return next;
+    });
+  };
+
+  const handleClose = () => {
+    if (hasChanges) {
+      onConfirm(localPrefs);
+    } else {
+      onClose();
+    }
+  };
+
+  return (
+    <Modal title="Réglages du plateau" wide onClose={handleClose}>
+      <BoardSettings prefs={localPrefs} onChange={handleChange} />
+    </Modal>
+  );
+}
+
 export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const router = useRouter();
   const [match, setMatch] = useState<MatchState | null>(null);
@@ -270,6 +305,8 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
   const [proposalsMenuOpen, setProposalsMenuOpen] = useState(false);
   const [proposeTimeModalOpen, setProposeTimeModalOpen] = useState(false);
   const [proposeBetModalOpen, setProposeBetModalOpen] = useState(false);
+  const [resignConfirmOpen, setResignConfirmOpen] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [betProposalAmount, setBetProposalAmount] = useState("");
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth < 1024);
   const [boardFullscreen, setBoardFullscreen] = useState(false);
@@ -1084,12 +1121,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     ) {
       return;
     }
-    if (!window.confirm("Confirmer l’abandon ? Votre adversaire remportera la partie.")) {
-      return;
-    }
+    setResignConfirmOpen(true);
+  };
+
+  const confirmResign = () => {
+    setResignConfirmOpen(false);
     setPendingAction(true);
     setError("");
-    socketRef.current?.emit("resign_match", { matchId: match.matchId });
+    socketRef.current?.emit("resign_match", { matchId: match!.matchId });
   };
 
   const leaveMatch = () => {
@@ -1101,17 +1140,15 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
     ) {
       return;
     }
-    if (
-      !window.confirm(
-        "Quitter la partie ? Votre adversaire gagnera si vous ne revenez pas dans les 60 secondes.",
-      )
-    ) {
-      return;
-    }
+    setLeaveConfirmOpen(true);
+  };
+
+  const confirmLeave = () => {
+    setLeaveConfirmOpen(false);
     setPendingAction(true);
     setLeavingMatch(true);
     setError("");
-    socketRef.current?.emit("leave_match", { matchId: match.matchId });
+    socketRef.current?.emit("leave_match", { matchId: match!.matchId });
   };
 
   const proposeBet = (amount: number) => {
@@ -1783,7 +1820,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
           <ol
             ref={mobileMovesRef}
             aria-label="Coups joués"
-            className="board-fit scrollbar-none tabular flex max-w-full gap-2 overflow-x-auto whitespace-nowrap px-1 font-mono text-xs text-ink-muted [mask-image:linear-gradient(to_right,transparent,black_1.5rem)] lg:hidden"
+            className="board-fit scrollbar-none tabular flex max-w-full gap-2 overflow-x-auto whitespace-nowrap px-1 font-mono text-xs text-ink-muted [mask-image:linear-gradient(to_right,transparent,black_1.5rem)] hidden lg:block"
           >
             {moveList.map((move, i) => (
               <li key={i} className={i === moveList.length - 1 ? "font-semibold text-accent" : undefined}>
@@ -1800,7 +1837,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
 
         {/* Pièces capturées par l'adversaire (côté haut du board) = pièces du joueur perdues */}
         {match.gameType === "CHECKERS" && (
-          <div className="board-fit mb-1 px-2">
+          <div className="board-fit mb-1 px-2 hidden lg:block">
             <div className="flex items-center justify-end gap-1 px-1 py-0.5">
               <span className="text-[10px] text-ink-muted/60 font-medium">Adversaire</span>
               <div className="flex gap-1">
@@ -1830,7 +1867,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
             <button
               type="button"
               onClick={exitBoardFullscreen}
-              className="table-wood-btn absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex items-center gap-2 rounded-xl px-2.5 text-xs"
+              className="table-wood-btn absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-[60] inline-flex items-center gap-2 rounded-xl px-2.5 text-xs"
               aria-label="Quitter le plein écran du plateau"
             >
               <Minimize2 className="size-4" />
@@ -2015,7 +2052,7 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
 
         {/* Pièces capturées par le joueur (côté bas du board) = pièces adversaires gagnées */}
         {match.gameType === "CHECKERS" && (
-          <div className="board-fit mb-1 px-2">
+          <div className="board-fit mb-1 px-2 hidden lg:block">
             <div className="flex items-center justify-start gap-1 px-1 py-0.5">
               <span className="text-[10px] text-ink-muted/60 font-medium">Vous</span>
               <div className="flex gap-1">
@@ -2433,9 +2470,14 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
       )}
 
       {settingsOpen && (
-        <Modal title="Réglages du plateau" wide onClose={() => setSettingsOpen(false)}>
-          <BoardSettings />
-        </Modal>
+        <SettingsModal
+          prefs={boardPrefs}
+          onClose={() => setSettingsOpen(false)}
+          onConfirm={(newPrefs) => {
+            updateBoardPrefs(newPrefs);
+            window.location.reload();
+          }}
+        />
       )}
 
       {rematchWaiting && (
@@ -2562,6 +2604,38 @@ export function OnlineMatchClient({ matchId }: OnlineMatchClientProps) {
               className="btn btn-ghost shrink-0"
             >
               Relancer
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {resignConfirmOpen && match?.status === "IN_PROGRESS" && (
+        <Modal title="Confirmer l’abandon" onClose={() => setResignConfirmOpen(false)} wide>
+          <p className="mb-4 text-sm text-ink">
+            Votre adversaire remportera la partie immédiatement. Cette action est irréversible.
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setResignConfirmOpen(false)} className="btn btn-ghost flex-1">
+              Annuler
+            </button>
+            <button type="button" onClick={confirmResign} className="btn btn-danger flex-1">
+              Abandonner
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {leaveConfirmOpen && match?.status === "IN_PROGRESS" && (
+        <Modal title="Quitter la partie" onClose={() => setLeaveConfirmOpen(false)} wide>
+          <p className="mb-4 text-sm text-ink">
+            Votre adversaire gagnera si vous ne revenez pas dans les 60 secondes.
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setLeaveConfirmOpen(false)} className="btn btn-ghost flex-1">
+              Rester
+            </button>
+            <button type="button" onClick={confirmLeave} className="btn btn-danger flex-1">
+              Quitter
             </button>
           </div>
         </Modal>

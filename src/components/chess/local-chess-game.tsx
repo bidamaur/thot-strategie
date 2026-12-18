@@ -439,7 +439,7 @@ export function LocalChessGame({
                   <button
                     type="button"
                     onClick={exitBoardFullscreen}
-                    className="absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-sm text-white shadow-lg"
+                    className="table-wood-btn absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-[60] inline-flex items-center gap-2 rounded-xl px-2.5 text-xs"
                     aria-label="Quitter le plein écran du plateau"
                   >
                     <Minimize2 className="size-4" />

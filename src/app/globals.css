@@ -66,6 +66,7 @@
   --thot-panel-2: #33241A;
   --thot-text-cream: #E8EBC4;
   --thot-text-soft: #C9BFA5;
+  --thot-text-muted: #A0947D;
   --thot-border: rgb(169 113 75 / 0.45);
 
   --focus: #D6AE55;
@@ -124,6 +125,7 @@
   --thot-panel-2: #F0E9DA;
   --thot-text-cream: #E8EBC4;
   --thot-text-soft: #C9BFA5;
+  --thot-text-muted: #7A6F5A;
   --thot-border: rgb(91 74 62 / 0.35);
 
   /* Ombres douces sur fond clair */
@@ -923,8 +925,8 @@ html[data-board-coords="off"] .board-coord { display: none; }
   --line-accent: var(--thot-accent-gold);
   --ink: var(--thot-text-cream);
   --ink-soft: var(--thot-text-soft);
-  --ink-muted: var(--thot-text-soft);
-  --ink-faint: var(--thot-text-soft);
+  --ink-muted: var(--thot-text-muted);
+  --ink-faint: var(--thot-text-muted);
   --accent: var(--thot-accent-gold);
   --accent-strong: var(--thot-accent-gold);
   --accent-ink: var(--thot-text-cream);

@@ -125,15 +125,16 @@ function Preview({ prefs }: { prefs: BoardPrefs }) {
 }
 
 /** Réglages du plateau : enregistrés sur le compte (et sur l'appareil). */
-export function BoardSettings() {
-  const prefs = useBoardPrefs();
-  const set = (patch: Partial<BoardPrefs>) => void updateBoardPrefs(patch);
+export function BoardSettings({ prefs: propsPrefs, onChange: propsOnChange }: { prefs?: BoardPrefs; onChange?: (patch: Partial<BoardPrefs>) => void } = {}) {
+  const hookPrefs = useBoardPrefs();
+  const prefs = propsPrefs ?? hookPrefs;
+  const set = propsOnChange ?? ((patch: Partial<BoardPrefs>) => void updateBoardPrefs(patch));
 
   return (
     <div className="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
       <div className="md:sticky md:top-20">
         <Preview prefs={prefs} />
-        <p className="mt-2 text-center text-xs text-ink-muted">Aperçu en direct · enregistré automatiquement</p>
+        <p className="mt-2 text-center text-xs text-ink-muted">Aperçu · s'applique au rechargement</p>
       </div>
 
       <div className="flex flex-col gap-6">

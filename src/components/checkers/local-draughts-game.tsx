@@ -527,7 +527,7 @@ export function LocalDraughtsGame({
                   <button
                     type="button"
                     onClick={exitBoardFullscreen}
-                    className="table-wood-btn absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 inline-flex items-center gap-2 rounded-xl px-2.5 text-xs"
+                    className="table-wood-btn absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-[60] inline-flex items-center gap-2 rounded-xl px-2.5 text-xs"
                     aria-label="Quitter le plein écran du plateau"
                   >
                     <Minimize2 className="size-4" />
